@@ -15,7 +15,7 @@ For an issue affecting this fork:
 1. Open the repository's **Security** tab and use **Report a vulnerability** if GitHub makes private vulnerability reporting available.
 2. If that option is unavailable, contact the repository owner through the contact options on the [GitHub profile](https://github.com/durdoom) and request a private channel. Do not post technical details publicly while arranging contact.
 
-For an issue that also affects the original Nexterm project, report it privately to the upstream maintainers through the [upstream Security page](https://github.com/gnmyt/Nexterm/security), where a private reporting option is available. If no private option is offered, contact the upstream maintainers privately before publishing details.
+For an issue that also affects the original Nexterm project, open the [upstream Security page](https://github.com/gnmyt/Nexterm/security) and check whether **Report a vulnerability** (private vulnerability reporting) is available. Use that channel if enabled. If it is unavailable, contact the upstream maintainers through a private contact method they designate and request a coordinated disclosure channel. Do not publish technical details while arranging contact.
 
 A useful report should include, where safe and available:
 
