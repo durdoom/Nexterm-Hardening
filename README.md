@@ -5,6 +5,13 @@
 [![MIT License][license-shield]][license-url]
 [![Release][release-shield]][release-url]
 
+> **Unofficial community fork:** This repository is an independent fork of [gnmyt/Nexterm](https://github.com/gnmyt/Nexterm), focused on security review, hardening work, and upstream contributions. It is not an official Nexterm release and is not endorsed by the upstream maintainers.
+>
+> The current repository baseline is inherited from upstream. The `Nexterm-Hardening` name describes the project's goal; it does not mean that the code has already been hardened, independently verified, or approved for production use.
+>
+> See the [public security assessment summary](docs/security/SECURITY_ASSESSMENT_SUMMARY.md), [hardening roadmap](docs/security/SECURITY_HARDENING_ROADMAP.md), and [security policy](SECURITY.md). Actionable finding details are withheld from public documentation while responsible disclosure and validation are pending.
+
+
 <br />
 <p align="center">
   <a href="https://github.com/gnmyt/Nexterm">
