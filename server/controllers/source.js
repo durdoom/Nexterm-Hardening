@@ -6,6 +6,24 @@ const crypto = require("crypto");
 const logger = require("../utils/logger");
 const { assertPublicUrl } = require("../utils/ssrf");
 
+const MAX_REDIRECTS = 3;
+
+const validatedFetch = async (url, init) => {
+    let current = url;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        await assertPublicUrl(current);
+        const response = await fetch(current, { ...init, redirect: "manual" });
+        if (response.status >= 300 && response.status < 400) {
+            const location = response.headers.get("location");
+            if (!location) return response;
+            current = new URL(location, current).href;
+            continue;
+        }
+        return response;
+    }
+    throw new Error("Too many redirects");
+};
+
 module.exports.validateSourceUrl = async (url) => {
     try {
         const baseUrl = url.replace(/\/$/, "");
@@ -13,7 +31,7 @@ module.exports.validateSourceUrl = async (url) => {
 
         await assertPublicUrl(indexUrl);
 
-        const response = await fetch(indexUrl, {
+        const response = await validatedFetch(indexUrl, {
             method: "GET",
             headers: {
                 "User-Agent": "Nexterm/1.0",
@@ -251,7 +269,7 @@ const fetchSourceFile = async (baseUrl, path) => {
 
     for (let attempt = 0; attempt <= FETCH_RETRIES; attempt++) {
         try {
-            const response = await fetch(url, {
+            const response = await validatedFetch(url, {
                 method: "GET",
                 headers: { "User-Agent": "Nexterm/1.0" },
                 signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
