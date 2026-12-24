@@ -25,6 +25,28 @@ const CHAT_MODEL_EXCLUDE = [
     "whisper", "tts", "dall-e", "embedding", "embed", "vision", "image", "audio",
     "speech", "moderation", "edit", "search", "similarity", "text-search", "realtime", "rerank",
 ];
+const { assertPublicUrl } = require("../../utils/ssrf");
+
+// H6/N6: SSRF guard for AI provider base URLs (per-hop, redirect-safe).
+const OLLAMA_DEFAULT_URL = "http://localhost:11434";
+const isOllamaDefault = (url) => url.startsWith(OLLAMA_DEFAULT_URL);
+
+const ssrfFetch = async (url, init) => {
+    let current = url;
+    for (let hop = 0; hop <= 3; hop++) {
+        if (!isOllamaDefault(current)) await assertPublicUrl(current);
+        const response = await fetch(current, { ...init, redirect: "manual" });
+        if (response.status >= 300 && response.status < 400) {
+            const location = response.headers.get("location");
+            if (!location) return response;
+            current = new URL(location, current).href;
+            continue;
+        }
+        return response;
+    }
+    throw new Error("Too many redirects");
+};
+
 const filterChatModels = (ids) => [...new Set(ids)]
     .filter((id) => !CHAT_MODEL_EXCLUDE.some((pattern) => id.toLowerCase().includes(pattern)))
     .sort((a, b) => a.localeCompare(b));
@@ -32,7 +54,7 @@ const filterChatModels = (ids) => [...new Set(ids)]
 const fetchOpenAICompatibleModels = async (baseUrl, apiKey) => {
     const headers = { "Content-Type": "application/json" };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    const response = await fetch(`${normalizeUrl(baseUrl)}/models`, { headers });
+    const response = await ssrfFetch(`${normalizeUrl(baseUrl)}/models`, { headers });
     if (!response.ok) return { error: { code: 500, message: `Provider API error: ${response.status}` } };
     const data = await response.json();
     const ids = data.data?.map((m) => m.id).filter(Boolean)
@@ -62,7 +84,6 @@ const compatibleProvider = ({ id, label, fixedBaseUrl, userBaseUrl = false, requ
     };
 };
 
-const OLLAMA_DEFAULT_URL = "http://localhost:11434";
 const ollamaBaseUrl = (settings) => normalizeUrl(settings.apiUrl) || OLLAMA_DEFAULT_URL;
 const ollamaProvider = {
     id: "ollama",
@@ -71,7 +92,7 @@ const ollamaProvider = {
     validate: (settings) => (ollamaBaseUrl(settings) ? null : "Ollama URL not configured"),
     buildModel: (settings) => buildOpenAICompatibleModel("ollama", `${ollamaBaseUrl(settings)}/v1`, "", settings.model),
     listModels: async (settings) => {
-        const response = await fetch(`${ollamaBaseUrl(settings)}/api/tags`, { headers: { "Content-Type": "application/json" } });
+        const response = await ssrfFetch(`${ollamaBaseUrl(settings)}/api/tags`, { headers: { "Content-Type": "application/json" } });
         if (!response.ok) return { error: { code: 500, message: `Ollama API error: ${response.status}` } };
         const data = await response.json();
         return { list: (data.models?.map((m) => m.name).filter(Boolean) || []).sort((a, b) => a.localeCompare(b)) };
