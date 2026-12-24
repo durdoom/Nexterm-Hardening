@@ -40,8 +40,11 @@ app.get("/:type/:filename", authenticateDownload, route({
     if (type !== "recordings" && type !== "logs") return res.status(400).json({ message: "Invalid type" });
     
     const safeName = path.basename(filename);
-    const filePath = path.join(DATA_DIR, type, safeName);
-    if (!fs.existsSync(filePath)) return res.status(404).json({ message: "File not found" });
+    if (safeName === "." || safeName === "..") return res.status(400).json({ message: "Invalid filename" });
+    const root = path.resolve(DATA_DIR, type);
+    const filePath = path.resolve(root, safeName);
+    if (!filePath.startsWith(root + path.sep) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile())
+        return res.status(404).json({ message: "File not found" });
     
     streamFile(res, filePath, safeName);
 });

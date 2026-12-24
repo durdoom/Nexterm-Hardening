@@ -15,7 +15,14 @@ const VALID_TYPES = ["recordings", "logs"];
 const app = Router();
 
 const validateType = (type) => VALID_TYPES.includes(type);
-const getFilePath = (type, filename) => path.join(DATA_DIR, type, path.basename(filename));
+const getFilePath = (type, filename) => {
+    const name = path.basename(filename);
+    if (name === "." || name === "..") return null;
+    const root = path.resolve(DATA_DIR, type);
+    const resolved = path.resolve(root, name);
+    if (!resolved.startsWith(root + path.sep)) return null;
+    return resolved;
+};
 
 app.get("/files/:type", route({
     summary: "List files in recordings or logs directory",
@@ -45,7 +52,7 @@ app.delete("/files/:type/:filename", route({
     if (!validateType(type)) return res.status(400).json({ message: "Invalid type" });
     
     const filePath = getFilePath(type, filename);
-    if (!fs.existsSync(filePath)) return res.status(404).json({ message: "File not found" });
+    if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return res.status(404).json({ message: "File not found" });
     
     fs.unlinkSync(filePath);
     res.json({ message: "File deleted" });
