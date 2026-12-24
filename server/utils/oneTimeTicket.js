@@ -19,7 +19,7 @@ const prune = () => {
     }
 };
 
-const issueTicket = ({ accountId, path, entryId, sessionId, joinSessionId, shareId }) => {
+const issueTicket = ({ accountId, sessionDbId, path, entryId, sessionId, joinSessionId, shareId }) => {
     prune();
     if (tickets.size >= MAX_TOTAL_TICKETS) throw new Error("Ticket rate limit exceeded");
 
@@ -29,11 +29,22 @@ const issueTicket = ({ accountId, path, entryId, sessionId, joinSessionId, share
 
     const ticket = crypto.randomBytes(32).toString("base64url");
     tickets.set(ticket, {
-        accountId, path, entryId: entryId || null, sessionId: sessionId || null,
+        accountId, sessionDbId: sessionDbId || null, path, entryId: entryId || null, sessionId: sessionId || null,
         joinSessionId: joinSessionId || null, shareId: shareId || null,
         expiresAt: Date.now() + TICKET_TTL_MS, used: false,
     });
     return ticket;
+};
+
+
+// Inspects a ticket without redeeming it (for close-code diagnostics).
+const diagnoseTicket = (ticket, { path }) => {
+    const t = tickets.get(ticket);
+    if (!t) return { reason: "invalid" };
+    if (t.used) return { reason: "used" };
+    if (t.expiresAt <= Date.now()) return { reason: "expired" };
+    if (t.path !== path) return { reason: "path" };
+    return { reason: "ok" };
 };
 
 // Redeems a ticket. Returns bound claims or null.
@@ -44,9 +55,9 @@ const redeemTicket = (ticket, { path }) => {
     t.used = true;
     tickets.delete(ticket);
     return {
-        accountId: t.accountId, entryId: t.entryId, sessionId: t.sessionId,
+        accountId: t.accountId, sessionDbId: t.sessionDbId, entryId: t.entryId, sessionId: t.sessionId,
         joinSessionId: t.joinSessionId, shareId: t.shareId,
     };
 };
 
-module.exports = { issueTicket, redeemTicket, TICKET_TTL_MS };
+module.exports = { issueTicket, redeemTicket, diagnoseTicket, TICKET_TTL_MS };

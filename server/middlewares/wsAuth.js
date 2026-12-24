@@ -9,7 +9,7 @@ const { getOrganizationAuditSettingsInternal } = require("../controllers/audit")
 const { resolveIdentity } = require("../utils/identityResolver");
 const { applyEffectiveEntryConfig } = require("../utils/folderInheritance");
 const { isGuestExpired } = require("../utils/demoMode");
-const { redeemTicket } = require("../utils/oneTimeTicket");
+const { redeemTicket, diagnoseTicket } = require("../utils/oneTimeTicket");
 
 const SHARED_ENTRY_ATTRIBUTES = ["id", "type", "config", "folderId", "organizationId", "accountId", "integrationId"];
 
@@ -133,9 +133,12 @@ const authenticateTicket = async (ws, query, reqPath) => {
     const { ticket } = query;
     if (!ticket) return null;
 
-    const claims = redeemTicket(ticket, { path: reqPath });
+    const normalized = reqPath.endsWith("/.websocket") ? reqPath.slice(0, -"/.websocket".length) : reqPath;
+        const claims = redeemTicket(ticket, { path: normalized });
     if (!claims) {
-        ws.close(4003, "Invalid or expired ticket");
+        const d = diagnoseTicket(ticket, { path: normalized });
+        if (d.reason === "invalid" || d.reason === "path") ws.close(4004, "Invalid or expired ticket");
+        else ws.close(4003, "Ticket already used or expired");
         return null;
     }
 
@@ -161,6 +164,7 @@ const authenticateTicket = async (ws, query, reqPath) => {
     }
 
     let entry = null;
+    if (!entryIdToCheck) return ws.close(4002, "You need to provide the entryId or sessionId"), null;
     if (entryIdToCheck) {
         entry = await Entry.findByPk(entryIdToCheck, { attributes: SHARED_ENTRY_ATTRIBUTES });
         if (!entry) return ws.close(4005, "Entry not found"), null;

@@ -15,6 +15,7 @@ router.post("/", authenticate, async (req, res) => {
     try {
         const ticket = issueTicket({
             accountId: req.user.id,
+            sessionDbId: req.session.id,
             path,
             entryId,
             sessionId,
