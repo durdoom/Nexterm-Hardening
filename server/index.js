@@ -54,11 +54,15 @@ const parseTrustProxy = value => {
     return trimmed;
 };
 
-const app = expressWs(express()).app;
+// H1: hard cap on inbound WS frame size (ws default is 100 MiB)
+const WS_MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
+const app = expressWs(express(), null, { wsOptions: { maxPayload: WS_MAX_MESSAGE_BYTES } }).app;
 
 serveOpenAPISpec(app);
 
 app.disable("x-powered-by");
+
+
 app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
 require("./routes")(app);
 
@@ -177,7 +181,7 @@ db.authenticate()
                 };
 
                 const httpsServer = https.createServer(sslOptions, app);
-                expressWs(app, httpsServer);
+                expressWs(app, httpsServer, { wsOptions: { maxPayload: WS_MAX_MESSAGE_BYTES } });
 
                 httpsServer.listen(HTTPS_PORT, () =>
                     logger.system(`HTTPS server listening on port ${HTTPS_PORT}`)
