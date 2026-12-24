@@ -3,6 +3,7 @@ const Session = require("../models/Session");
 const { findActiveSession } = require("../utils/loginSession");
 const { isApiKeyToken, validateApiKey } = require("../controllers/apiKey");
 const { isGuestExpired, isDemoGuest, isBlockedForGuest } = require("../utils/demoMode");
+const { redeemTicket } = require("../utils/oneTimeTicket");
 
 const rejectDemoGuest = (req, res, user) => {
     if (isGuestExpired(user)) {
@@ -54,24 +55,44 @@ module.exports.authenticate = async (req, res, next) => {
 };
 
 module.exports.authenticateQuery = async (req, res, next) => {
+    const ticket = req.query.ticket;
     const token = req.query.token;
-    if (!token) return res.status(401).json({ message: "Token required" });
+    if (!token && !ticket) return res.status(401).json({ message: "Token required" });
 
-    const session = await findActiveSession(token);
-    if (!session) return res.status(401).json({ message: "Invalid token" });
-
-    const user = await Account.findByPk(session.accountId);
-    if (!user) return res.status(401).json({ message: "Invalid token" });
-    if (rejectDemoGuest(req, res, user)) return;
-
-    req.user = user;
-    req.session = session;
-    next();
+    if (ticket) {
+        const claims = redeemTicket(ticket, { path: (req.baseUrl || "") + req.path });
+        if (!claims) return res.status(401).json({ message: "Invalid or expired ticket" });
+        const s = await Session.findByPk(claims.sessionDbId);
+        if (!s) return res.status(401).json({ message: "Invalid token" });
+        req.session = s;
+        req.user = await Account.findByPk(s.accountId);
+        if (!req.user) return res.status(401).json({ message: "Invalid token" });
+        return next();
+    }
 };
 
 module.exports.authenticateDownload = async (req, res, next) => {
+    const ticket = req.query.ticket;
     const token = req.query.token;
-    if (!token) return res.status(401).json({ message: "Token required" });
+    if (!token && !ticket) return res.status(401).json({ message: "Token required" });
+
+    if (ticket) {
+        const claims = redeemTicket(ticket, { path: (req.baseUrl || "") + req.path });
+        if (!claims) return res.status(401).json({ message: "Invalid or expired ticket" });
+        const session = await Session.findByPk(claims.sessionDbId);
+        if (!session) return res.status(401).json({ message: "Invalid token" });
+        const user = await Account.findByPk(session.accountId);
+        if (!user) return res.status(401).json({ message: "Invalid token" });
+
+        const { hasSystemPermission } = require("../permissions/engine");
+        const { Permission } = require("../permissions/registry");
+        if (!(await hasSystemPermission(user.id, Permission.SETTINGS_BACKUP)))
+            return res.status(403).json({ message: "Insufficient permissions" });
+
+        req.user = user;
+        req.session = session;
+        return next();
+    }
     
     const session = await findActiveSession(token);
     if (!session) return res.status(401).json({ message: "Invalid token" });

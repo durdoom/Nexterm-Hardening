@@ -122,7 +122,9 @@ export const downloadFile = async (url) => {
     const baseUrl = getBaseUrl();
     const fullUrl = baseUrl ? `${baseUrl}/api/${url}` : `/api/${url}`;
     const separator = fullUrl.includes("?") ? "&" : "?";
-    const downloadUrl = `${fullUrl}${separator}token=${encodeURIComponent(getToken())}`;
+    const { fetchHttpTicket } = await import("@/common/utils/ConnectionUtil.js");
+    const ticket = await fetchHttpTicket(`/api/${url.split("?")[0]}`);
+    const downloadUrl = `${fullUrl}${separator}ticket=${encodeURIComponent(ticket)}`;
     const fileName = url.split("?")[0].split("/").pop() || "download";
     
     if (isTauri()) return tauriDownload(downloadUrl, fileName);

@@ -53,7 +53,7 @@ const redeemTicket = (ticket, { path }) => {
     if (!t || t.used || t.expiresAt <= Date.now()) return null;
     if (t.path !== path) return null;
     t.used = true;
-    tickets.delete(ticket);
+    setTimeout(() => tickets.delete(ticket), Math.max(t.expiresAt - Date.now(), 0) + 1000).unref?.();
     return {
         accountId: t.accountId, sessionDbId: t.sessionDbId, entryId: t.entryId, sessionId: t.sessionId,
         joinSessionId: t.joinSessionId, shareId: t.shareId,

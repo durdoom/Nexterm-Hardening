@@ -26,16 +26,19 @@ export const getAvatarColor = (identifier) => {
     return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 };
 
-export const getAvatarUrl = (user) => {
+export const getAvatarUrl = async (user) => {
     const accountId = user?.accountId ?? user?.id;
     if (!user?.avatarHash || !accountId) return null;
 
     const token = getToken();
     if (!token) return null;
 
+    const { fetchHttpTicket } = await import("@/common/utils/ConnectionUtil.js");
+    const ticket = await fetchHttpTicket(`/api/accounts/${accountId}/avatar`);
+
     const baseUrl = isTauri() ? getActiveServerUrl() || "" : "";
 
-    return `${baseUrl}/api/accounts/${accountId}/avatar?v=${user.avatarHash}&token=${encodeURIComponent(token)}`;
+    return `${baseUrl}/api/accounts/${accountId}/avatar?v=${user.avatarHash}&ticket=${encodeURIComponent(ticket)}`;
 };
 
 export const getFullName = (user) => [user?.firstName, user?.lastName].filter(Boolean).join(" ");

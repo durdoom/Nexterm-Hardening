@@ -87,7 +87,8 @@ app.get("/:accountId/avatar", authenticateQuery, route({
     summary: "Get profile picture",
     description: "Returns the profile picture of the requested account as a WebP image. Authenticated through a session token in the query string so the URL can be used directly as an image source.",
     query: Joi.object({
-        token: Joi.string().required().description("Session token"),
+        token: Joi.string().description("Session token (legacy)"),
+        ticket: Joi.string().description("One-time ticket"),
     }),
     produces: "image/webp",
 }), async (req, res) => {

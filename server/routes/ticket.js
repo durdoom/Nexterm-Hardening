@@ -9,7 +9,8 @@ const { issueTicket } = require("../utils/oneTimeTicket");
 router.post("/", authenticate, async (req, res) => {
     const { path, entryId, sessionId, joinSessionId } = req.body || {};
 
-    if (typeof path !== "string" || !path.startsWith("/api/ws/"))
+    const isAvatar = typeof path === "string" && /^\/api\/accounts\/\d+\/avatar/.test(path);
+    if (typeof path !== "string" || !(path.startsWith("/api/ws/") || isAvatar || path.startsWith("/api/backup/export/")))
         return res.status(400).json({ message: "Invalid 'path'" });
 
     try {

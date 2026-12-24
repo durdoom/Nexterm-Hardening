@@ -20,7 +20,8 @@ const streamFile = (res, filePath, filename) => {
 app.get("/database", authenticateDownload, route({
     summary: "Export the database file",
     query: Joi.object({
-        token: Joi.string().required().description("Authentication token"),
+        token: Joi.string().description("Authentication token (legacy)"),
+        ticket: Joi.string().description("One-time ticket"),
     }),
 }), (req, res) => {
     const dbPath = path.join(DATA_DIR, "nexterm.db");
@@ -31,7 +32,8 @@ app.get("/database", authenticateDownload, route({
 app.get("/:type/:filename", authenticateDownload, route({
     summary: "Download a specific file from recordings or logs",
     query: Joi.object({
-        token: Joi.string().required().description("Authentication token"),
+        token: Joi.string().description("Authentication token (legacy)"),
+        ticket: Joi.string().description("One-time ticket"),
     }),
 }), (req, res) => {
     const { type, filename } = req.params;

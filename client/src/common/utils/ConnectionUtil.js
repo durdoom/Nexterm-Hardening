@@ -84,6 +84,11 @@ export const fetchWsTicket = async (path, extraParams = {}) => {
     return data.ticket;
 };
 
+export const fetchHttpTicket = async (path) => {
+    const ticket = await fetchWsTicket(path, {});
+    return ticket;
+};
+
 export const getTicketedWebSocketUrl = async (path, params = {}) => {
     const { sessionToken, entryId, sessionId, joinSessionId, ...rest } = params;
     if (params.shareId) return getWebSocketUrl(path, params); // shared links stay as-is

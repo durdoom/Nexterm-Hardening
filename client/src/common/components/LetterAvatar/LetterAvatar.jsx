@@ -27,8 +27,14 @@ const AgentAvatar = ({ user, size, showTooltip, className }) => {
 };
 
 export const LetterAvatar = ({ user, overflow, size = "md", showTooltip = true, className = "" }) => {
-    const avatarUrl = getAvatarUrl(user);
+    const [avatarUrl, setAvatarUrl] = useState(null);
     const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+        getAvatarUrl(user).then((url) => { if (!cancelled) setAvatarUrl(url); });
+        return () => { cancelled = true; };
+    }, [user?.accountId, user?.id, user?.avatarHash]);
 
     useEffect(() => setFailed(false), [avatarUrl]);
 
