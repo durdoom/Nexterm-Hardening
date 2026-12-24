@@ -1,3 +1,4 @@
+
 const { Router } = require("express");
 const { route } = require("../utils/route");
 const { objectList } = require("../validations/common");
@@ -39,15 +40,15 @@ app.get("/", route({
 
 app.put("/", route({
     summary: "Create new engine",
-    description: "Registers a new engine with the given name. Returns the engine details including a registration token used for engine authentication.",
+    description: "Registers a new engine with the given name. Returns the engine details including a one-time registration token used for engine authentication. The token is stored hashed and cannot be retrieved again.",
     body: createEngineValidation,
 }), async (req, res) => {
     try {
-        const engine = await createEngine(req.body.name);
+        const { engine, token } = await createEngine(req.body.name);
         res.json({
             id: engine.id,
             name: engine.name,
-            registrationToken: engine.registrationToken,
+            registrationToken: token,
             createdAt: engine.createdAt,
             connected: false,
             version: null,
@@ -76,19 +77,19 @@ app.delete("/:id", route({
 
 app.post("/:id/regenerate-token", route({
     summary: "Regenerate engine token",
-    description: "Regenerates the registration token for an engine, invalidating the previous token and disconnecting the engine if currently connected.",
+    description: "Regenerates the registration token for an engine, invalidating the previous token and disconnecting the engine if currently connected. The new token is shown once and stored only as a hash.",
 }), async (req, res) => {
     try {
-        const engine = await regenerateToken(req.params.id);
-        if (!engine) return sendError(res, 404, 404, "Engine not found");
-        if (engine.error === "local") return sendError(res, 403, 403, "Cannot regenerate token for the local engine");
+        const result = await regenerateToken(req.params.id);
+        if (!result) return sendError(res, 404, 404, "Engine not found");
+        if (result.error === "local") return sendError(res, 403, 403, "Cannot regenerate token for the local engine");
 
         controlPlane.disconnectEngine(req.params.id);
 
         res.json({
-            id: engine.id,
-            name: engine.name,
-            registrationToken: engine.registrationToken,
+            id: result.engine.id,
+            name: result.engine.name,
+            registrationToken: result.token,
         });
     } catch (err) {
         sendError(res, 500, 500, err.message);

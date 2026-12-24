@@ -6,9 +6,9 @@ module.exports = db.define("engines", {
             type: Sequelize.STRING,
             allowNull: false,
         },
-        registrationToken: {
-            type: Sequelize.STRING,
-            allowNull: false,
+        registrationTokenHash: {
+            type: Sequelize.STRING(64),
+            allowNull: true,
             unique: true,
         },
         lastConnectedAt: {
