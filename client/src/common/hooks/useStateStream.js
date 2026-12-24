@@ -59,7 +59,7 @@ export const useStateStream = (sessionToken, handlers = {}) => {
     }, []);
 
     const { sendMessage, readyState } = useSocket(wsUrl, {
-        shouldReconnect: (e) => !invalidatedRef.current && e.code !== 4010,
+        shouldReconnect: (e) => !invalidatedRef.current && e.code !== 4010 && ![4001, 4003, 4004].includes(e.code),
         reconnectAttempts: Infinity,
         reconnectInterval: 3000,
         onOpen,

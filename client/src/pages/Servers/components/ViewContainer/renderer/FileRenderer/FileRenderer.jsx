@@ -352,7 +352,7 @@ export const FileRenderer = ({ session, disconnectFromServer, setOpenFileEditors
         onMessage: processMessage,
         onClose: handleWsClose,
         onOpen: handleWsOpen,
-        shouldReconnect: (e) => e.code !== 1000 && e.code !== 4001 && e.code !== 4002 && e.code !== 4003 && ++reconnectAttemptsRef.current <= 10,
+        shouldReconnect: (e) => e.code !== 1000 && e.code !== 4001 && e.code !== 4002 && e.code !== 4003 && e.code !== 4004 && ++reconnectAttemptsRef.current <= 10,
         reconnectAttempts: 10,
         reconnectInterval: 1500,
     });
