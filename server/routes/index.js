@@ -7,6 +7,7 @@ module.exports = (app) => {
     app.use("/api/transfers", require("./transfer"));
     app.use("/api/poll", require("./poll"));
     app.use(express.json());
+    app.use("/api/tickets", authenticate, require("./ticket"));
 
     app.use("/api/service", require("./service"));
     app.use("/api/accounts", require("./account"));

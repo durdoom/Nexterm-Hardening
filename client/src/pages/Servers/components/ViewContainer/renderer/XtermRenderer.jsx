@@ -25,7 +25,7 @@ import { useTranslation } from "react-i18next";
 import ConnectionLoader from "./components/ConnectionLoader";
 import ConnectionError from "./components/ConnectionError";
 import { classifySessionClose, mapConnectionError } from "@/common/utils/ConnectionErrorUtil.js";
-import { getWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
+import { getTicketedWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
 import { openSocket } from "@/common/utils/socket.js";
 import { postRequest } from "@/common/utils/RequestUtil.js";
 import { openExternalUrl } from "@/common/utils/TauriUtil.js";
@@ -63,6 +63,7 @@ const XtermRenderer = ({ session, disconnectFromServer, closeSession, reconnectS
     const ref = useRef(null);
     const termRef = useRef(null);
     const wsRef = useRef(null);
+    const intervalRef = useRef(null);
     const broadcastModeRef = useRef(broadcastMode);
     const progressParserRef = useRef(null);
     const layoutModeRef = useRef(layoutMode);
@@ -648,22 +649,93 @@ const XtermRenderer = ({ session, disconnectFromServer, closeSession, reconnectS
                 ? { shareId: session.shareId || session.id.split('/').pop() }
                 : { sessionToken, sessionId: session.id };
 
-        const wsUrl = getWebSocketUrl("/api/ws/term", wsParams);
-
-        ws = openSocket(wsUrl);
-        wsRef.current = ws;
+        getTicketedWebSocketUrl("/api/ws/term", wsParams).then((wsUrl) => {
+            if (isCleaningUp) return;
+            ws = openSocket(wsUrl);
+            wsRef.current = ws;
 
         if (registerTerminalRef) {
             registerTerminalRef(session.id, { term, ws });
         }
 
-        let interval = setInterval(() => {
-            if (ws.readyState === ws.OPEN) handleResize();
-        }, 300);
+            const interval = setInterval(() => {
+                if (ws.readyState === ws.OPEN) handleResize();
+            }, 300);
 
-        ws.onopen = () => {
-            ws.send(`\x01${term.cols},${term.rows}`);
-        }
+            ws.onopen = () => {
+                ws.send(`\x01${term.cols},${term.rows}`);
+            };
+            ws.onmessage = (event) => {
+
+            const data = event.data;
+
+
+            connectionLoaderRef.current?.hide();
+
+
+            if (!hasNotifiedConnectedRef.current) {
+                hasNotifiedConnectedRef.current = true;
+                markSessionConnected?.(session.id);
+            }
+
+
+            if (data.startsWith("\x02")) {
+
+                const prompt = data.substring(1);
+                term.write(prompt);
+
+                let totpCode = "";
+                const onKey = term.onKey((key) => {
+                    if (key.domEvent.key === "Enter") {
+                        ws.send(`\x03${totpCode}`);
+                        term.write("\r\n");
+                        totpCode = "";
+                        onKey.dispose();
+                    } else if (key.domEvent.key === "Backspace" && totpCode.length > 0) {
+                        totpCode = totpCode.slice(0, -1);
+                        term.write("\b \b");
+                    } else {
+                        totpCode += key.key;
+                        term.write(key.key);
+                    }
+                });
+
+            } else {
+                term.write(normalizeInlineImages(data), () => trackPasswordPrompt(data));
+
+                if (progressParserRef.current && updateProgress) {
+                    const progress = progressParserRef.current.parseData(data);
+                    if (progress !== null) {
+                        updateProgress(session.id, progress);
+                    } else if (!progressParserRef.current.isTrackingProgress()) {
+                        const currentProgress = progressParserRef.current.getProgress();
+                        if (currentProgress === 0) {
+                            updateProgress(session.id, 0);
+                        }
+                    }
+                }
+            }
+            };
+
+
+
+            ws.onclose = (event) => {
+            clearInterval(intervalRef.current);
+            if (isCleaningUp) return;
+
+
+            const closure = classifySessionClose(event.code, event.reason);
+
+            if (!closure.ended) reportError(mapConnectionError(closure.reason, t));
+
+            else if (closure.byRemote && sessionEndActionRef.current === "keep") reportEnded();
+
+            else disconnectFromServer(session.id);
+            };
+
+
+            intervalRef.current = interval;
+        });
 
         const reportError = (message) => {
             connectionLoaderRef.current?.hide();
@@ -690,62 +762,6 @@ const XtermRenderer = ({ session, disconnectFromServer, closeSession, reconnectS
                 if (!passwordPromptRef.current) showPasswordHint(computePasswordHintPosition());
             } else {
                 hidePasswordHint();
-            }
-        };
-
-        ws.onclose = (event) => {
-            clearInterval(interval);
-            if (isCleaningUp) return;
-
-            const closure = classifySessionClose(event.code, event.reason);
-            if (!closure.ended) reportError(mapConnectionError(closure.reason, t));
-            else if (closure.byRemote && sessionEndActionRef.current === "keep") reportEnded();
-            else disconnectFromServer(session.id);
-        };
-
-        ws.onmessage = (event) => {
-            const data = event.data;
-
-            connectionLoaderRef.current?.hide();
-
-            if (!hasNotifiedConnectedRef.current) {
-                hasNotifiedConnectedRef.current = true;
-                markSessionConnected?.(session.id);
-            }
-
-            if (data.startsWith("\x02")) {
-                const prompt = data.substring(1);
-                term.write(prompt);
-
-                let totpCode = "";
-                const onKey = term.onKey((key) => {
-                    if (key.domEvent.key === "Enter") {
-                        ws.send(`\x03${totpCode}`);
-                        term.write("\r\n");
-                        totpCode = "";
-                        onKey.dispose();
-                    } else if (key.domEvent.key === "Backspace" && totpCode.length > 0) {
-                        totpCode = totpCode.slice(0, -1);
-                        term.write("\b \b");
-                    } else {
-                        totpCode += key.key;
-                        term.write(key.key);
-                    }
-                });
-            } else {
-                term.write(normalizeInlineImages(data), () => trackPasswordPrompt(data));
-
-                if (progressParserRef.current && updateProgress) {
-                    const progress = progressParserRef.current.parseData(data);
-                    if (progress !== null) {
-                        updateProgress(session.id, progress);
-                    } else if (!progressParserRef.current.isTrackingProgress()) {
-                        const currentProgress = progressParserRef.current.getProgress();
-                        if (currentProgress === 0) {
-                            updateProgress(session.id, 0);
-                        }
-                    }
-                }
             }
         };
 
@@ -952,7 +968,7 @@ const XtermRenderer = ({ session, disconnectFromServer, closeSession, reconnectS
             setSearchResults(null);
             selectionDisposable.dispose();
             term.dispose();
-            clearInterval(interval);
+            clearInterval(intervalRef.current);
             termRef.current = null;
             wsRef.current = null;
         };

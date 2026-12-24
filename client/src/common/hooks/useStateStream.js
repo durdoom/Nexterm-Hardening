@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSocket } from "@/common/hooks/useSocket.js";
-import { getWebSocketUrl, getTabId, getBrowserId } from "@/common/utils/ConnectionUtil.js";
+import { getTicketedWebSocketUrl, getTabId, getBrowserId } from "@/common/utils/ConnectionUtil.js";
 import { closeAllPopouts } from "@/common/utils/PopoutUtil.js";
 
 export const STATE_TYPES = { ENTRIES: "ENTRIES", IDENTITIES: "IDENTITIES", SNIPPETS: "SNIPPETS", CONNECTIONS: "CONNECTIONS", LIVE_SESSIONS: "LIVE_SESSIONS", SESSION_PRESENCE: "SESSION_PRESENCE", LOGOUT: "LOGOUT" };
@@ -20,7 +20,14 @@ export const useStateStream = (sessionToken, handlers = {}) => {
     
     useEffect(() => { handlersRef.current = handlers; }, [handlers]);
 
-    const wsUrl = sessionToken ? getWebSocketUrl("/api/ws/state", { sessionToken, tabId: getTabId(), browserId: getBrowserId() }) : null;
+    const [wsUrl, setWsUrl] = useState(null);
+
+    const fetchTicketUrl = useCallback(() => {
+        if (!sessionToken) { setWsUrl(null); return; }
+        getTicketedWebSocketUrl("/api/ws/state", { sessionToken, tabId: getTabId(), browserId: getBrowserId() }).then((url) => setWsUrl(url));
+    }, [sessionToken]);
+
+    useEffect(() => { fetchTicketUrl(); return () => setWsUrl(null); }, [fetchTicketUrl]);
     
     const onOpen = useCallback(() => {
         hasConnectedRef.current = true;
@@ -28,6 +35,10 @@ export const useStateStream = (sessionToken, handlers = {}) => {
     }, []);
     
     const onClose = useCallback((e) => {
+        if (e.code === 4003) {
+            setWsUrl(null); // one-time ticket consumed/expired — re-ticket
+            fetchTicketUrl();
+        }
         if (e.code === 4010 && hasConnectedRef.current) {
             invalidatedRef.current = true;
             forceLogoutClient();

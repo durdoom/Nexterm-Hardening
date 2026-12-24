@@ -9,6 +9,7 @@ const { getOrganizationAuditSettingsInternal } = require("../controllers/audit")
 const { resolveIdentity } = require("../utils/identityResolver");
 const { applyEffectiveEntryConfig } = require("../utils/folderInheritance");
 const { isGuestExpired } = require("../utils/demoMode");
+const { redeemTicket } = require("../utils/oneTimeTicket");
 
 const SHARED_ENTRY_ATTRIBUTES = ["id", "type", "config", "folderId", "organizationId", "accountId", "integrationId"];
 
@@ -127,6 +128,49 @@ const authenticateWebSocket = async (ws, query) => {
     return { user, entry, session, serverSession };
 }
 
+
+const authenticateTicket = async (ws, query, reqPath) => {
+    const { ticket } = query;
+    if (!ticket) return null;
+
+    const claims = redeemTicket(ticket, { path: reqPath });
+    if (!claims) {
+        ws.close(4003, "Invalid or expired ticket");
+        return null;
+    }
+
+    const session = await Session.findByPk(claims.sessionDbId);
+    if (!session) return ws.close(4003, "The token is not valid"), null;
+
+    const user = await Account.findByPk(session.accountId);
+    if (!user) return ws.close(4004, "The token is not valid"), null;
+    if (isGuestExpired(user)) return ws.close(4003, "Your demo session has expired"), null;
+
+    await Session.update({ lastActivity: new Date() }, { where: { id: session.id } });
+
+    let serverSession = null;
+    let entryIdToCheck = claims.entryId;
+    if (claims.sessionId) {
+        serverSession = SessionManager.get(claims.sessionId);
+        if (!serverSession || serverSession.accountId !== user.id) {
+            ws.close(4003, "Unauthorized session access");
+            return null;
+        }
+        entryIdToCheck = serverSession.entryId;
+        SessionManager.updateActivity(claims.sessionId);
+    }
+
+    let entry = null;
+    if (entryIdToCheck) {
+        entry = await Entry.findByPk(entryIdToCheck, { attributes: SHARED_ENTRY_ATTRIBUTES });
+        if (!entry) return ws.close(4005, "Entry not found"), null;
+        const accessResult = await validateEntryAccess(user.id, entry);
+        if (!accessResult.valid) return ws.close(4005, "You don't have access to this entry"), null;
+    }
+
+    return { session, user, entry, serverSession };
+};
+
 module.exports = async (ws, req) => {
     const sharedAuth = await authenticateSharedSession(ws, req.query);
     if (sharedAuth) return sharedAuth;
@@ -134,7 +178,13 @@ module.exports = async (ws, req) => {
     const orgJoinAuth = await authenticateOrganizationJoin(ws, req.query);
     if (orgJoinAuth) return orgJoinAuth;
 
-    const baseAuth = await authenticateWebSocket(ws, req.query);
+    let ticketAuth = null;
+    if (req.query.ticket) {
+        ticketAuth = await authenticateTicket(ws, req.query, req.url ? req.url.split("?")[0] : "");
+        if (!ticketAuth) return null;
+    }
+
+    const baseAuth = ticketAuth || await authenticateWebSocket(ws, req.query);
     if (!baseAuth) return null;
 
     const { user, entry, session, serverSession } = baseAuth;

@@ -55,3 +55,44 @@ export const requiresIdentity = (server) => {
 
 export const canConnectWithoutPrompt = (server) =>
     !requiresIdentity(server) || server?.identities?.length > 0;
+
+// H2 hardening: fetch a one-time ticket instead of putting the session token
+// into the WebSocket query string.
+export const fetchWsTicket = async (path, extraParams = {}) => {
+    const baseUrl = getBaseUrl();
+    const fullUrl = baseUrl ? `${baseUrl}/api/tickets` : "/api/tickets";
+
+    let response;
+    if (isTauri()) {
+        const { fetch: tauriFetch } = await import("@tauri-apps/plugin-http");
+        response = await tauriFetch(fullUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${getToken()}` },
+            body: JSON.stringify({ path, ...extraParams }),
+        });
+    } else {
+        const { getToken } = await import("@/common/utils/RequestUtil.js");
+        response = await fetch(fullUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${getToken()}` },
+            body: JSON.stringify({ path, ...extraParams }),
+        });
+    }
+
+    if (!response.ok) throw new Error(`Ticket request failed: ${response.status}`);
+    const data = await response.json();
+    return data.ticket;
+};
+
+export const getTicketedWebSocketUrl = async (path, params = {}) => {
+    const { sessionToken, entryId, sessionId, joinSessionId, ...rest } = params;
+    if (params.shareId) return getWebSocketUrl(path, params); // shared links stay as-is
+
+    const extra = {};
+    if (entryId) extra.entryId = entryId;
+    if (sessionId) extra.sessionId = sessionId;
+    if (joinSessionId) extra.joinSessionId = joinSessionId;
+
+    const ticket = await fetchWsTicket(path, extra);
+    return getWebSocketUrl(path, { ticket, ...rest });
+};

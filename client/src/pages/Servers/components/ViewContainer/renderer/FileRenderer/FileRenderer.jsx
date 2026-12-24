@@ -12,7 +12,7 @@ import ConflictDialog from "@/pages/Servers/components/ViewContainer/renderer/Fi
 import "./styles.sass";
 import Icon from "@mdi/react";
 import { mdiCloudUpload } from "@mdi/js";
-import { getWebSocketUrl, getBaseUrl } from "@/common/utils/ConnectionUtil.js";
+import { getTicketedWebSocketUrl, getBaseUrl } from "@/common/utils/ConnectionUtil.js";
 import { useTransfers, TRANSFER_OPERATIONS } from "@/common/contexts/TransferContext.jsx";
 
 const OPERATIONS = {
@@ -126,7 +126,15 @@ export const FileRenderer = ({ session, disconnectFromServer, setOpenFileEditors
     const refreshTimerRef = useRef(null);
     const sessionHandlersRef = useRef({ send: () => false, refresh: () => {} });
 
-    const wsUrl = getWebSocketUrl("/api/ws/sftp", { sessionToken, sessionId: session.id });
+    const [wsUrl, setWsUrl] = useState(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        getTicketedWebSocketUrl("/api/ws/sftp", { sessionToken, sessionId: session.id }).then((url) => {
+            if (!cancelled) setWsUrl(url);
+        });
+        return () => { cancelled = true; };
+    }, [sessionToken, session.id]);
     const transferTarget = () => ({ sessionId: session.id, sessionToken, baseUrl: getBaseUrl() });
 
     const downloadFile = (path) => startDownload({ ...transferTarget(), path });
@@ -344,7 +352,7 @@ export const FileRenderer = ({ session, disconnectFromServer, setOpenFileEditors
         onMessage: processMessage,
         onClose: handleWsClose,
         onOpen: handleWsOpen,
-        shouldReconnect: (e) => e.code !== 1000 && e.code !== 4001 && e.code !== 4002 && ++reconnectAttemptsRef.current <= 10,
+        shouldReconnect: (e) => e.code !== 1000 && e.code !== 4001 && e.code !== 4002 && e.code !== 4003 && ++reconnectAttemptsRef.current <= 10,
         reconnectAttempts: 10,
         reconnectInterval: 1500,
     });

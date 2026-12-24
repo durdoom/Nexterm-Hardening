@@ -3,7 +3,7 @@ import { Terminal as Xterm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { UserContext } from "@/common/contexts/UserContext.jsx";
 import { usePreferences } from "@/common/contexts/PreferencesContext.jsx";
-import { getWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
+import { getTicketedWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
 import { openSocket } from "@/common/utils/socket.js";
 import ScriptOverlay from "./components/ScriptOverlay";
 import InputDialog from "./components/InputDialog";
@@ -239,62 +239,67 @@ export const ScriptRenderer = ({ session, disconnectFromServer, closeSession, re
 
         window.addEventListener("resize", handleResize);
 
-        const wsUrl = getWebSocketUrl("/api/ws/term", { sessionToken, sessionId: session.id });
-        const ws = openSocket(wsUrl);
-        ws.binaryType = "arraybuffer";
-        wsRef.current = ws;
-
-        const interval = setInterval(() => {
-            if (ws.readyState === WebSocket.OPEN) handleResize();
-        }, 300);
-
-        ws.onopen = () => {
-            ws.send(`\x01${term.cols},${term.rows}`);
-        };
+        let ws = null;
+        let interval = null;
 
         const reportError = (message) => {
             markSessionErrored?.(session.id, message);
             setConnectionError({ message });
         };
 
-        ws.onclose = (event) => {
-            clearInterval(interval);
+        getTicketedWebSocketUrl("/api/ws/term", { sessionToken, sessionId: session.id }).then((wsUrl) => {
             if (isCleaningUp) return;
+            ws = openSocket(wsUrl);
+            ws.binaryType = "arraybuffer";
+            wsRef.current = ws;
 
-            if (event.code >= 4000 && event.reason) {
-                reportError(mapConnectionError(event.reason, t));
-                setState(prev => ({ ...prev, failedStep: prev.currentStep, isCompleted: true }));
-            } else if (event.code !== 1000 && event.code !== 1005) {
-                reportError(t("common.errors.connection.scriptClosedUnexpectedly"));
-                setState(prev => ({ ...prev, failedStep: prev.currentStep, isCompleted: true }));
-            } else {
-                setState(prev => ({ ...prev, isCompleted: true }));
-            }
-        };
+            interval = setInterval(() => {
+                if (ws.readyState === WebSocket.OPEN) handleResize();
+            }, 300);
 
-        ws.onerror = (error) => {
-            console.error("WebSocket error:", error);
-            if (!isCleaningUp) {
-                reportError(t("common.errors.connection.scriptError"));
-                setState(prev => ({ ...prev, failedStep: prev.currentStep }));
-            }
-        };
+            ws.onopen = () => {
+                ws.send(`\x01${term.cols},${term.rows}`);
+            };
 
-        ws.onmessage = (event) => {
-            let data;
-            if (event.data instanceof ArrayBuffer) {
-                data = new TextDecoder().decode(event.data);
-            } else if (event.data instanceof Blob) {
-                event.data.text().then(text => handlersRef.current.processMessage?.(text));
-                return;
-            } else {
-                data = event.data;
-            }
-            handlersRef.current.processMessage?.(data);
-        };
+            ws.onclose = (event) => {
+                clearInterval(interval);
+                if (isCleaningUp) return;
+
+                if (event.code >= 4000 && event.reason) {
+                    reportError(mapConnectionError(event.reason, t));
+                    setState(prev => ({ ...prev, failedStep: prev.currentStep, isCompleted: true }));
+                } else if (event.code !== 1000 && event.code !== 1005) {
+                    reportError(t("common.errors.connection.scriptClosedUnexpectedly"));
+                    setState(prev => ({ ...prev, failedStep: prev.currentStep, isCompleted: true }));
+                } else {
+                    setState(prev => ({ ...prev, isCompleted: true }));
+                }
+            };
+
+            ws.onerror = (error) => {
+                console.error("WebSocket error:", error);
+                if (!isCleaningUp) {
+                    reportError(t("common.errors.connection.scriptError"));
+                    setState(prev => ({ ...prev, failedStep: prev.currentStep }));
+                }
+            };
+
+            ws.onmessage = (event) => {
+                let data;
+                if (event.data instanceof ArrayBuffer) {
+                    data = new TextDecoder().decode(event.data);
+                } else if (event.data instanceof Blob) {
+                    event.data.text().then(text => handlersRef.current.processMessage?.(text));
+                    return;
+                } else {
+                    data = event.data;
+                }
+                handlersRef.current.processMessage?.(data);
+            };
+        });
 
         term.onData((data) => {
-            if (ws.readyState === WebSocket.OPEN) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
                 ws.send(data);
             }
         });

@@ -10,7 +10,7 @@ import { useKeymaps, matchesKeybind } from "@/common/contexts/KeymapContext.jsx"
 import Button from "@/common/components/Button";
 import FloatingWindow from "@/common/components/FloatingWindow";
 import { useContextMenu } from "@/common/components/ContextMenu";
-import { getWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
+import { getTicketedWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
 import { openSocket } from "@/common/utils/socket.js";
 import EntryIcon from "@/common/components/EntryIcon.jsx";
 import MessageContent from "./components/MessageContent";
@@ -130,7 +130,9 @@ const AssistantWindow = () => {
         const conversationId = newId();
 
         const connect = () => {
-            const ws = openSocket(getWebSocketUrl("/api/ws/ai", { sessionToken, conversationId }));
+            getTicketedWebSocketUrl("/api/ws/ai", { sessionToken, conversationId }).then((wsUrl) => {
+            if (closedByUs) return;
+            const ws = openSocket(wsUrl);
             wsRef.current = ws;
 
             ws.onmessage = (event) => {
@@ -204,6 +206,7 @@ const AssistantWindow = () => {
             ws.onerror = () => {
                 if (!closedByUs) setReady(false);
             };
+            });
         };
 
         connect();

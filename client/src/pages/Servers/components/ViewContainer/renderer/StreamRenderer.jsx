@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import ConnectionLoader from "./components/ConnectionLoader";
 import ConnectionError from "./components/ConnectionError";
 import { classifyConnectionError, classifySessionClose } from "@/common/utils/ConnectionErrorUtil.js";
-import { getWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
+import { getTicketedWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
 import { openPopout, onPopoutClosed } from "@/common/utils/PopoutUtil.js";
 import {
     AUTO_SCALE, getDeviceScale, getDeviceScaleOverride, rememberViewInset, resolveScale, resolveScaleSetting,
@@ -508,7 +508,7 @@ const StreamRenderer = ({
 
         const density = isMoonlight ? 0 : window.devicePixelRatio || 1;
         const client = new StreamClient({
-            url: getWebSocketUrl("/api/ws/stream", params),
+            url: null, // set before connect() (one-time ticket)
             canvas,
             audio: !isAutomated,
             hello: {
@@ -570,7 +570,11 @@ const StreamRenderer = ({
         paneObserver?.observe(pane, { attributes: true, attributeFilter: ["class"] });
         document.addEventListener("visibilitychange", updateVisibility);
         updateVisibility();
-        client.connect();
+        getTicketedWebSocketUrl("/api/ws/stream", params).then((wsUrl) => {
+            if (isCleaningUp) return;
+            client.url = wsUrl;
+            client.connect();
+        });
 
         const toDisplay = (event) => {
             const bounds = container.getBoundingClientRect();

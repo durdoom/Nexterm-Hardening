@@ -3,11 +3,11 @@ import { UserContext } from "@/common/contexts/UserContext.jsx";
 import { usePreferences } from "@/common/contexts/PreferencesContext.jsx";
 import { Terminal as Xterm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { getWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
+import { getTicketedWebSocketUrl } from "@/common/utils/ConnectionUtil.js";
 import { openSocket } from "@/common/utils/socket.js";
 
-export const buildTerminalWebSocketUrl = (sessionToken, session) => {
-    return getWebSocketUrl("/api/ws/term", { sessionToken, sessionId: session.id });
+export const buildTerminalWebSocketUrl = async (sessionToken, session) => {
+    return getTicketedWebSocketUrl("/api/ws/term", { sessionToken, sessionId: session.id });
 };
 
 export const createTerminalTheme = (appTheme, terminalTheme, selectedTheme) => {
@@ -89,42 +89,47 @@ export const useTerminal = (containerRef, session, options = {}) => {
 
         window.addEventListener("resize", handleResize);
 
-        const wsUrl = buildTerminalWebSocketUrl(sessionToken, session);
-        const ws = openSocket(wsUrl);
-        wsRef.current = ws;
+        let ws = null;
+        let interval = null;
 
-        const interval = setInterval(() => {
-            if (ws.readyState === WebSocket.OPEN) handleResize();
-        }, 300);
+        buildTerminalWebSocketUrl(sessionToken, session).then((wsUrl) => {
+            if (isCleaningUp) return;
+            ws = openSocket(wsUrl);
+            wsRef.current = ws;
 
-        ws.onopen = () => {
-            ws.send(`\x01${term.cols},${term.rows}`);
-            onOpen?.(term, ws);
-        };
+            interval = setInterval(() => {
+                if (ws.readyState === WebSocket.OPEN) handleResize();
+            }, 300);
 
-        ws.onclose = () => {
-            clearInterval(interval);
-            if (!isCleaningUp) {
-                onClose?.(term, ws);
+            ws.onopen = () => {
+                ws.send(`\x01${term.cols},${term.rows}`);
+                onOpen?.(term, ws);
+            };
+
+            ws.onclose = () => {
+                clearInterval(interval);
+                if (!isCleaningUp) {
+                    onClose?.(term, ws);
+                }
+            };
+
+            ws.onerror = (error) => {
+                console.error("WebSocket error:", error);
+                if (!isCleaningUp) {
+                    onError?.(error, term, ws);
+                }
+            };
+
+            ws.onmessage = (event) => {
+                onMessage?.(event, term, ws);
+            };
+
+            if (onData) {
+                term.onData((data) => onData(data, term, ws));
             }
-        };
 
-        ws.onerror = (error) => {
-            console.error("WebSocket error:", error);
-            if (!isCleaningUp) {
-                onError?.(error, term, ws);
-            }
-        };
-
-        ws.onmessage = (event) => {
-            onMessage?.(event, term, ws);
-        };
-
-        if (onData) {
-            term.onData((data) => onData(data, term, ws));
-        }
-
-        onReady?.(term, ws);
+            onReady?.(term, ws);
+        });
 
         return () => {
             isCleaningUp = true;
