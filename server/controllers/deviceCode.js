@@ -42,14 +42,28 @@ module.exports.authorizeCode = async ({ code, accountId }) => {
     if (!deviceCode) return { code: 404, message: "Invalid or expired device code" };
     if (deviceCode.sessionId) return { code: 400, message: "Device code has already been authorized" };
 
-    const session = await Session.create({
-        accountId,
-        ip: deviceCode.ipAddress,
-        userAgent: deviceCode.userAgent,
-    });
+    // N5: atomic claim — concurrent authorizeCode calls race here; only the caller
+    // whose UPDATE actually flipped the NULL sessionId owns the code.
+    const [claimed] = await DeviceCode.update(
+        { sessionId: -1 },
+        { where: { id: deviceCode.id, sessionId: null } },
+    );
+    if (!claimed) return { code: 400, message: "Device code has already been authorized" };
+
+    let session;
+    try {
+        session = await Session.create({
+            accountId,
+            ip: deviceCode.ipAddress,
+            userAgent: deviceCode.userAgent,
+        });
+    } catch (err) {
+        await DeviceCode.update({ sessionId: null }, { where: { id: deviceCode.id } });
+        throw err;
+    }
 
     await DeviceCode.update({ sessionId: session.id }, { where: { id: deviceCode.id } });
-    
+
     logger.system(`Device code authorized`, { code: deviceCode.code, accountId, sessionId: session.id });
 
     return {

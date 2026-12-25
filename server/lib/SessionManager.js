@@ -626,10 +626,13 @@ module.exports.removeAllByEntryId = async (entryId) => {
 
 const AUTOMATED_IDLE_MS = 60 * 60 * 1000;
 
+const HIBERNATED_TTL_MS = parseInt(process.env.HIBERNATED_SESSION_TTL_MS || String(24 * 60 * 60 * 1000), 10);
+
 const cleanupIdleSessions = () => {
     const now = Date.now();
     const sixHoursAgo = now - 6 * 60 * 60 * 1000;
     const automatedCutoff = now - AUTOMATED_IDLE_MS;
+    const hibernatedCutoff = now - (Number.isFinite(HIBERNATED_TTL_MS) && HIBERNATED_TTL_MS > 0 ? HIBERNATED_TTL_MS : 24 * 60 * 60 * 1000);
     let removed = 0;
     for (const [sessionId, session] of sessions) {
         const lastActivity = new Date(session.lastActivity).getTime();
@@ -637,7 +640,9 @@ const cleanupIdleSessions = () => {
         const attached = session.connectedWs.size + session.sharedWs.size > 0;
         const expired = unanswered || (session.automated
             ? lastActivity < automatedCutoff
-            : !session.isHibernated && !attached && lastActivity < sixHoursAgo);
+            : session.isHibernated
+                ? lastActivity < hibernatedCutoff
+                : !attached && lastActivity < sixHoursAgo);
         if (!expired) continue;
         logger.info(session.automated ? "Removing idle automated session" : "Removing old session", { sessionId });
         module.exports.remove(sessionId);
@@ -647,3 +652,4 @@ const cleanupIdleSessions = () => {
 };
 
 setInterval(cleanupIdleSessions, 60 * 1000).unref?.();
+module.exports.runCleanup = cleanupIdleSessions;
