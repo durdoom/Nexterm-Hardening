@@ -76,7 +76,9 @@ class ApiClient internal constructor(
                 setBody(NextermJson.encodeToString(JsonElement.serializer(), body))
             }
         }
-        return ApiResponse(response.status.value, response.bodyAsText())
+        // N15: 204 has no body
+        val text = if (response.status.value == 204) "" else response.bodyAsText()
+        return ApiResponse(response.status.value, text)
     }
 
     internal suspend fun get(endpoint: String, auth: Boolean = true) = call(HttpMethod.Get, endpoint, null, auth)
@@ -91,7 +93,8 @@ class ApiClient internal constructor(
 
     internal fun HttpRequestBuilder.applyDefaults(auth: Boolean) {
         header(HttpHeaders.UserAgent, userAgent)
-        if (auth) token?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+        // N15: never send an empty bearer token
+        if (auth && !token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
     }
 
     companion object {
