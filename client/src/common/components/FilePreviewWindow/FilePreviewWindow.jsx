@@ -123,7 +123,8 @@ export const FilePreviewWindow = ({ file, session, onClose }) => {
             case "pdf":
                 return (
                     <div className="preview-content pdf-preview">
-                        <iframe src={fileUrl} title={file} />
+                        {/* N10: sandboxed preview - no scripts, no top navigation, no forms */}
+                        <iframe src={fileUrl} title={file} sandbox="allow-same-origin" referrerPolicy="no-referrer" />
                     </div>
                 );
             default:

@@ -136,7 +136,8 @@ const AssistantWindow = () => {
             wsRef.current = ws;
 
             ws.onmessage = (event) => {
-                const msg = JSON.parse(event.data);
+                let msg;
+                try { msg = JSON.parse(event.data); } catch { return; }
                 switch (msg.type) {
                     case "ready":
                         setReady(true); setConnectionError(null); attempts = 0;

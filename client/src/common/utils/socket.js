@@ -159,7 +159,7 @@ class PollSocket {
             at += HEADER + length;
             if (type === HEARTBEAT) continue;
             if (type === CLOSE) {
-                this.finish(JSON.parse(decoder.decode(payload)));
+                try { this.finish(JSON.parse(decoder.decode(payload))); } catch { this.finish({}); }
                 break;
             }
             this.received++;
