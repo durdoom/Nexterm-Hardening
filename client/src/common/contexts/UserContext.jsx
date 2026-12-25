@@ -110,12 +110,22 @@ export const UserProvider = ({ children }) => {
 
     useEffect(() => {
         const searchParams = new URLSearchParams(location.search);
-        const tokenFromUrl = searchParams.get('token');
+        const codeFromUrl = searchParams.get('code');
         const error = searchParams.get('error');
         
-        if (tokenFromUrl) {
-            updateSessionToken(tokenFromUrl);
-            navigate('/servers', { replace: true });
+        if (codeFromUrl) {
+            fetch('/api/auth/oidc/exchange', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: codeFromUrl }),
+            })
+                .then((r) => (r.ok ? r.json() : Promise.reject(new Error('code exchange failed'))))
+                .then((data) => {
+                    if (!data.token) throw new Error('code exchange failed');
+                    updateSessionToken(data.token);
+                    navigate('/servers', { replace: true });
+                })
+                .catch((e) => sendToast("Error", e.message));
         } else if (error) {
             sendToast("Error", error);
         }

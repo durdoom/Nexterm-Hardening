@@ -7,6 +7,7 @@ const { Permission } = require("../permissions/registry");
 const oidc = require("../controllers/oidc");
 const ldap = require("../controllers/ldap");
 const { oidcProviderValidation, oidcProviderUpdateValidation } = require("../validations/oidc");
+const { issueTicket, redeemTicket } = require("../utils/oneTimeTicket");
 const { ldapProviderValidation, ldapProviderUpdateValidation } = require("../validations/ldap");
 
 const Joi = require("joi");
@@ -243,7 +244,8 @@ app.get("/oidc/callback", route({
         const result = await oidc.handleOIDCCallback(req.query, userInfo);
 
         if (result.code) return res.redirect(`/?error=${encodeURIComponent(result.message)}`);
-        res.redirect(`/?token=${result.token}`);
+        const exchangeTicket = issueTicket({ accountId: result.accountId ?? null, path: "/oidc/exchange", data: { token: result.token } });
+        res.redirect(`/?code=${exchangeTicket}`);
     } catch (error) {
         res.redirect(`/?error=${encodeURIComponent("Authentication failed")}`);
     }
@@ -257,4 +259,16 @@ app.get("/oidc/logout/callback", route({
     res.redirect("/");
 });
 
+
+app.post("/oidc/exchange", route({
+    summary: "Exchange one-time OIDC code",
+    description: "Exchanges a single-use short-lived code delivered via the OIDC callback redirect for a session token. The code is consumed on first use.",
+    tag: "Auth providers",
+}), async (req, res) => {
+    const { code } = req.body || {};
+    if (!code) return res.status(400).json({ message: "Missing code" });
+    const claims = redeemTicket(code, { path: "/oidc/exchange" });
+    if (!claims) return res.status(401).json({ message: "Invalid or expired code" });
+    res.json({ token: claims.data && claims.data.token });
+});
 module.exports = app;

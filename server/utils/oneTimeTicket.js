@@ -19,7 +19,7 @@ const prune = () => {
     }
 };
 
-const issueTicket = ({ accountId, sessionDbId, path, entryId, sessionId, joinSessionId, shareId }) => {
+const issueTicket = ({ accountId, sessionDbId, path, entryId, sessionId, joinSessionId, shareId, data }) => {
     prune();
     if (tickets.size >= MAX_TOTAL_TICKETS) throw new Error("Ticket rate limit exceeded");
 
@@ -30,7 +30,7 @@ const issueTicket = ({ accountId, sessionDbId, path, entryId, sessionId, joinSes
     const ticket = crypto.randomBytes(32).toString("base64url");
     tickets.set(ticket, {
         accountId, sessionDbId: sessionDbId || null, path, entryId: entryId || null, sessionId: sessionId || null,
-        joinSessionId: joinSessionId || null, shareId: shareId || null,
+        joinSessionId: joinSessionId || null, shareId: shareId || null, data: data || null,
         expiresAt: Date.now() + TICKET_TTL_MS, used: false,
     });
     return ticket;
@@ -56,7 +56,7 @@ const redeemTicket = (ticket, { path }) => {
     setTimeout(() => tickets.delete(ticket), Math.max(t.expiresAt - Date.now(), 0) + 1000).unref?.();
     return {
         accountId: t.accountId, sessionDbId: t.sessionDbId, entryId: t.entryId, sessionId: t.sessionId,
-        joinSessionId: t.joinSessionId, shareId: t.shareId,
+        joinSessionId: t.joinSessionId, shareId: t.shareId, data: t.data,
     };
 };
 
