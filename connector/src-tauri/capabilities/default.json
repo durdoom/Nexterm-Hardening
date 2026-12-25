@@ -14,9 +14,6 @@
     "core:window:allow-is-maximized",
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-fullscreen",
-    "core:window:allow-create",
-    "core:webview:allow-create-webview",
-    "core:webview:allow-create-webview-window",
     "core:event:default",
     {
       "identifier": "http:default",
@@ -27,9 +24,6 @@
     },
     "dialog:allow-save",
     "dialog:allow-open",
-    "fs:write-files",
-    "fs:read-files",
-    "shell:allow-open",
     "opener:allow-open-url"
   ]
 }
