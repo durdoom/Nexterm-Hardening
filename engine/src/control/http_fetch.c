@@ -12,11 +12,15 @@
 
 #include "control_plane_builder.h"
 #include "peer_identity.h"
+#include "task_limiter.h"
 
 typedef struct {
     char* data;
     size_t size;
 } response_buffer_t;
+
+#define MAX_RESPONSE_BODY_BYTES (8u * 1024u * 1024u)
+#define MAX_RESPONSE_HEADERS 128
 
 typedef struct {
     char** names;
@@ -28,6 +32,9 @@ typedef struct {
 static size_t write_callback(const void* contents, const size_t size, const size_t nmemb, void* userp) {
     const size_t total = size * nmemb;
     response_buffer_t* buf = (response_buffer_t*)userp;
+
+    if (buf->size + total > MAX_RESPONSE_BODY_BYTES)
+        return 0; /* abort: body limit */
 
     char* ptr = realloc(buf->data, buf->size + total + 1);
     if (!ptr) return 0;
@@ -57,6 +64,9 @@ static size_t header_callback(const char* buffer, const size_t size, const size_
     }
     while (remaining > 0 && (value_start[remaining - 1] == '\r' || value_start[remaining - 1] == '\n'))
         remaining--;
+
+    if (hdrs->count >= MAX_RESPONSE_HEADERS)
+        return total; /* drop further headers */
 
     if (hdrs->count >= hdrs->capacity) {
         const size_t new_cap = hdrs->capacity == 0 ? 16 : hdrs->capacity * 2;
@@ -177,6 +187,8 @@ static void parse_url_endpoint(const char* url, char* host, const size_t host_sz
     curl_url_cleanup(parsed);
 }
 
+static void* http_fetch_thread_limited(void* arg);
+
 static void* http_fetch_thread(void* arg) {
     http_fetch_ctx_t* ctx = (http_fetch_ctx_t*)arg;
 
@@ -197,6 +209,8 @@ static void* http_fetch_thread(void* arg) {
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, header_callback);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &resp_headers);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
 
@@ -307,7 +321,14 @@ void nexterm_http_fetch(nexterm_control_plane_t* cp,
     }
 
     pthread_t thread;
-    if (pthread_create(&thread, NULL, http_fetch_thread, ctx) != 0) {
+    if (nexterm_task_acquire() != 0) {
+        LOG_WARN("Async task limit reached, rejecting http fetch");
+        send_http_fetch_result(cp, request_id, false, 0, NULL, NULL, 0, NULL, "Async task limit reached");
+        free_http_fetch_ctx(ctx);
+        return;
+    }
+    if (pthread_create(&thread, NULL, http_fetch_thread_limited, ctx) != 0) {
+        nexterm_task_release();
         send_http_fetch_result(cp, request_id, false, 0,
                                NULL, NULL, 0, NULL, "Failed to create thread");
         free_http_fetch_ctx(ctx);
@@ -316,4 +337,11 @@ void nexterm_http_fetch(nexterm_control_plane_t* cp,
     pthread_detach(thread);
 
     LOG_DEBUG("HttpFetch: req=%s %s %s", request_id, method, url);
+}
+
+/* N2: limited wrapper releasing the async-task semaphore slot. */
+void* http_fetch_thread_limited(void* arg) {
+    void* ret = http_fetch_thread(arg);
+    nexterm_task_release();
+    return ret;
 }

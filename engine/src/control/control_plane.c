@@ -15,6 +15,7 @@
 #include "trust.h"
 
 #include <errno.h>
+#include <openssl/err.h> /* N1: handshake error reporting */
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1053,11 +1054,23 @@ int nexterm_cp_start(nexterm_control_plane_t* cp) {
     }
 
     if (cp->use_tls) {
-        cp->ssl = nexterm_tls_handshake(cp->ssl_ctx, cp->sock_fd);
+        cp->ssl = SSL_new(cp->ssl_ctx);
         if (!cp->ssl) {
-            LOG_ERROR("TLS handshake failed for control plane");
+            LOG_ERROR("SSL_new failed for control plane");
             goto fail;
         }
+        /* N1: verify server identity (hostname/IP SAN) during handshake. */
+        nexterm_tls_bind_host(cp->ssl, cp->server_host);
+        if (SSL_set_fd(cp->ssl, cp->sock_fd) != 1 || SSL_connect(cp->ssl) != 1) {
+            char errbuf[256];
+            ERR_error_string_n(ERR_get_error(), errbuf, sizeof(errbuf));
+            LOG_ERROR("TLS handshake failed for control plane: %s", errbuf);
+            SSL_free(cp->ssl);
+            cp->ssl = NULL;
+            goto fail;
+        }
+        LOG_DEBUG("TLS handshake complete (protocol: %s, cipher: %s)",
+                 SSL_get_version(cp->ssl), SSL_get_cipher_name(cp->ssl));
     }
 
     cp->running = true;

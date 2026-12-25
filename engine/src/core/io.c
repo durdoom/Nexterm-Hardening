@@ -28,6 +28,15 @@ int nexterm_write_exact(const int fd, const uint8_t* buf, const size_t len) {
     return 0;
 }
 
+/* N1: bind TLS peer identity to the control plane hostname/IP.
+ * SSL_set1_host makes the hostname check part of the handshake itself
+ * (fail-closed: certificate without a matching SAN aborts SSL_connect). */
+void nexterm_tls_bind_host(SSL* ssl, const char* host) {
+    if (!ssl || !host || host[0] == '\0') return;
+    if (SSL_set1_host(ssl, host) != 1)
+        LOG_WARN("SSL_set1_host(%s) failed - hostname binding not applied", host);
+}
+
 int nexterm_tcp_connect(const char* host, const uint16_t port) {
     const struct addrinfo hints = { .ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM };
 

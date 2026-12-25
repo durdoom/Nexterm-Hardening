@@ -4,6 +4,7 @@
 #include "control_plane.h"
 #include "nexterm_io.h"
 #include "log.h"
+#include "task_limiter.h"
 #include "session.h"
 
 extern nexterm_session_manager_t g_session_manager;
@@ -518,6 +519,8 @@ static void exec_cmd_free(exec_cmd_args_t* args) {
     free(args);
 }
 
+static void* exec_command_thread_limited(void* arg);
+
 static void* exec_command_thread(void* arg) {
     exec_cmd_args_t* args = arg;
     int ssh_sock = -1;
@@ -626,9 +629,15 @@ int nexterm_ssh_exec_command(nexterm_control_plane_t* cp,
         args->jump_hosts[i].passphrase = strdup(jump_hosts[i].passphrase ? jump_hosts[i].passphrase : "");
     }
 
+    if (nexterm_task_acquire() != 0) {
+        LOG_WARN("Async task limit reached, rejecting exec command %s", request_id);
+        exec_cmd_free(args);
+        return -1;
+    }
     pthread_t thread;
-    if (pthread_create(&thread, NULL, exec_command_thread, args) != 0) {
+    if (pthread_create(&thread, NULL, exec_command_thread_limited, args) != 0) {
         LOG_ERROR("Failed to create exec command thread for %s", request_id);
+        nexterm_task_release();
         exec_cmd_free(args);
         return -1;
     }
@@ -722,6 +731,8 @@ static void exec_batch_run_one(LIBSSH2_SESSION* ssh, const char* command,
     entry->stderr_data = stderr_buf;
     entry->error_message = NULL;
 }
+
+static void* exec_batch_thread_limited(void* arg);
 
 static void* exec_batch_thread(void* arg) {
     exec_batch_args_t* a = arg;
@@ -843,12 +854,31 @@ int nexterm_ssh_exec_batch(nexterm_control_plane_t* cp,
         args->jump_hosts[i].passphrase = strdup(jump_hosts[i].passphrase ? jump_hosts[i].passphrase : "");
     }
 
+    if (nexterm_task_acquire() != 0) {
+        LOG_WARN("Async task limit reached, rejecting exec batch %s", request_id);
+        exec_batch_free(args);
+        return -1;
+    }
     pthread_t thread;
-    if (pthread_create(&thread, NULL, exec_batch_thread, args) != 0) {
+    if (pthread_create(&thread, NULL, exec_batch_thread_limited, args) != 0) {
         LOG_ERROR("Failed to create exec batch thread for %s", request_id);
+        nexterm_task_release();
         exec_batch_free(args);
         return -1;
     }
     pthread_detach(thread);
     return 0;
+}
+
+/* N2: limited wrappers releasing the async-task semaphore slot. */
+void* exec_command_thread_limited(void* arg) {
+    void* ret = exec_command_thread(arg);
+    nexterm_task_release();
+    return ret;
+}
+
+void* exec_batch_thread_limited(void* arg) {
+    void* ret = exec_batch_thread(arg);
+    nexterm_task_release();
+    return ret;
 }

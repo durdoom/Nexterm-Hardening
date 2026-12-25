@@ -15,6 +15,7 @@ int nexterm_tcp_connect(const char* host, uint16_t port);
 
 SSL_CTX* nexterm_tls_client_ctx_create(const char* ca_cert_path, bool skip_verify);
 SSL* nexterm_tls_handshake(SSL_CTX* ctx, int fd);
+void nexterm_tls_bind_host(SSL* ssl, const char* host);
 void nexterm_tls_cleanup(SSL* ssl);
 
 int nexterm_read_exact_s(int fd, SSL* ssl, uint8_t* buf, size_t len);
