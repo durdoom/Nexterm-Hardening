@@ -1,4 +1,5 @@
 const { authenticateToken } = require("../middlewares/wsAuth");
+const { redeemTicket, diagnoseTicket } = require("../utils/oneTimeTicket");
 const { isDemoGuest } = require("../utils/demoMode");
 const logger = require("../utils/logger");
 const SessionManager = require("../lib/SessionManager");
@@ -55,8 +56,34 @@ const resolveAllowedEntries = async (accountId, entryIds) => {
     return checks.filter(Boolean);
 };
 
+const authenticateAiTicket = async (ws, req) => {
+    const { ticket } = req.query;
+    if (!ticket) return null;
+    let reqPath = req.url ? req.url.split("?")[0] : "/api/ws/ai";
+    if (reqPath.endsWith("/.websocket")) reqPath = reqPath.slice(0, -"/.websocket".length);
+    const claims = redeemTicket(ticket, { path: reqPath });
+    if (!claims) {
+        const d = diagnoseTicket(ticket, { path: reqPath });
+        if (d.reason === "invalid" || d.reason === "path") ws.close(4004, "Invalid or expired ticket");
+        else ws.close(4003, "Ticket already used or expired");
+        return null;
+    }
+    const Session = require("../models/Session");
+    const Account = require("../models/Account");
+    const { isGuestExpired } = require("../utils/demoMode");
+    const session = await Session.findByPk(claims.sessionDbId);
+    if (!session) return ws.close(4003, "The token is not valid"), null;
+    const user = await Account.findByPk(session.accountId);
+    if (!user) return ws.close(4004, "The token is not valid"), null;
+    if (isGuestExpired(user)) return ws.close(4003, "Your demo session has expired"), null;
+    await Session.update({ lastActivity: new Date() }, { where: { id: session.id } });
+    return { session, user };
+};
+
 module.exports = async function handleAIConnection(ws, req) {
-    const auth = await authenticateToken(ws, req.query.sessionToken);
+    const auth = req.query.ticket
+        ? await authenticateAiTicket(ws, req)
+        : await authenticateToken(ws, req.query.sessionToken);
     if (!auth) return;
     const { user } = auth;
 
