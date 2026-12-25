@@ -6,6 +6,22 @@ const BackupSettings = require("../models/BackupSettings");
 const BackupProvider = require("../models/BackupProvider");
 const { createProvider } = require("./backupProviders");
 const logger = require("./logger");
+const crypto = require("crypto");
+
+// M4: backup integrity — HMAC-SHA256 sidecar. Verify-on-restore (fail-closed).
+const getBackupHmacKey = () => {
+    const raw = process.env.BACKUP_HMAC_KEY || process.env.ENCRYPTION_KEY;
+    if (!raw) throw new Error("Backup HMAC key is not configured (BACKUP_HMAC_KEY/ENCRYPTION_KEY)");
+    return crypto.createHash("sha256").update(String(raw)).digest();
+};
+const signBackupBuffer = (buffer) =>
+    crypto.createHmac("sha256", getBackupHmacKey()).update(buffer).digest("hex");
+const verifyBackupBuffer = (buffer, signatureHex) => {
+    const expected = Buffer.from(signBackupBuffer(buffer), "hex");
+    let provided;
+    try { provided = Buffer.from(String(signatureHex).trim(), "hex"); } catch { return false; }
+    return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+};
 
 const DATA_DIR = path.join(__dirname, "../../data");
 const DB_PATH = path.join(DATA_DIR, "nexterm.db");
@@ -99,6 +115,7 @@ module.exports.createBackup = async (providerId) => {
 
     const buffer = fs.readFileSync(tempPath);
     await provider.upload(buffer, backupName);
+    await provider.upload(Buffer.from(signBackupBuffer(buffer), "utf-8"), `${backupName}.sig`);
     fs.unlinkSync(tempPath);
 
     await module.exports.enforceRetention(providerId);
@@ -131,6 +148,16 @@ module.exports.restoreBackup = async (providerId, backupName) => {
     assertValidBackupName(backupName);
     const provider = await getProviderById(providerId);
     const buffer = await provider.download(backupName);
+    let signature = null;
+    try {
+        const sigBuf = await provider.download(`${backupName}.sig`);
+        signature = sigBuf.toString("utf-8");
+    } catch {
+        signature = null;
+    }
+    if (!signature || !verifyBackupBuffer(buffer, signature)) {
+        throw new Error("Backup integrity check failed: signature missing or invalid");
+    }
     const restorePath = path.join(TEMP_DIR, "restore");
 
     if (fs.existsSync(restorePath)) fs.rmSync(restorePath, { recursive: true });
