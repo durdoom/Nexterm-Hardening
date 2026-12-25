@@ -116,6 +116,7 @@ module.exports.enforceRetention = async (providerId) => {
         const toDelete = backups.slice(settings.retention);
         for (const backup of toDelete) {
             await provider.delete(backup.name);
+            await provider.delete(`${backup.name}.sig`);
             logger.info(`Deleted old backup: ${backup.name}`);
         }
     }

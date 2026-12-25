@@ -35,6 +35,7 @@ module.exports.authenticate = async (req, res, next) => {
 
         req.apiKey = result.apiKey;
         req.user = result.account;
+        if (rejectDemoGuest(req, res, req.user)) return;
         return next();
     }
 

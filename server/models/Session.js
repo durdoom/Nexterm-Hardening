@@ -63,6 +63,29 @@ module.exports = db.define("sessions", {
             session.setDataValue("token", token);
             session.setDataValue("tokenHash", hashSessionToken(token));
         },
+        afterCreate: async (session) => {
+            // M9: per-user session cap — evict oldest sessions beyond MAX_SESSIONS_PER_USER.
+            const cap = parseInt(process.env.MAX_SESSIONS_PER_USER || "10", 10);
+            if (!Number.isFinite(cap) || cap <= 0) return;
+            try {
+                const active = await module.exports.findAll({
+                    where: {
+                        accountId: session.accountId,
+                        [Sequelize.Op.or]: [
+                            { expiresAt: null },
+                            { expiresAt: { [Sequelize.Op.gt]: new Date() } },
+                        ],
+                    },
+                    order: [["createdAt", "ASC"]],
+                });
+                if (active.length <= cap) return;
+                const toEvict = active.slice(0, active.length - cap);
+                await module.exports.destroy({ where: { id: toEvict.map(s => s.id) } });
+            } catch (err) {
+                // Не валим логин из-за ошибки капа.
+                console.error("Session cap enforcement failed:", err.message);
+            }
+        },
     },
 });
 
