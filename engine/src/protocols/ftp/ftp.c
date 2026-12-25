@@ -164,6 +164,7 @@ static void ftp_setup_common(ftp_conn_t* c, CURL* curl) {
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, FTP_CONNECT_TIMEOUT);
     curl_easy_setopt(curl, CURLOPT_SERVER_RESPONSE_TIMEOUT, FTP_RESPONSE_TIMEOUT);
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)(CURLPROTO_FTP | CURLPROTO_FTPS));
     curl_easy_setopt(curl, CURLOPT_FTP_SKIP_PASV_IP, 1L);
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, c->errbuf);
     c->errbuf[0] = '\0';
