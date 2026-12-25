@@ -157,3 +157,12 @@ cli/target/
 # VNC server
 engine/third_party/libvncserver/build/
 engine/third_party/libvncserver/build.log
+
+# Local lab artifacts (do not commit)
+config.yaml
+engine/config.yaml
+dist.old/
+local.properties
+realtest.mjs
+wstest.mjs
+engine/third_party/libvncserver/
