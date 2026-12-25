@@ -39,6 +39,15 @@ const deviceCodeRateLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+// L2: device code authorize/claim is brute-forceable (short code) - limiter by IP.
+const deviceAuthorizeRateLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 20,
+    message: { code: 429, message: "Too many device authorization attempts. Please try again later." },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 const authRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 20,
@@ -121,7 +130,7 @@ app.post("/device/create", optionalAuth, deviceCodeRateLimiter, route({
     res.json(result);
 });
 
-app.post("/device/poll", route({
+app.post("/device/poll", deviceAuthorizeRateLimiter, route({
     summary: "Poll device authorization status",
     description: "Polls for the authorization status of a device code. Returns pending while waiting, authorized with session token when approved, or invalid if expired/not found.",
     tag: "Device authentication",
@@ -142,7 +151,7 @@ app.post("/device/info", authenticate, route({
     res.json(result);
 });
 
-app.post("/device/authorize", authenticate, route({
+app.post("/device/authorize", authenticate, deviceAuthorizeRateLimiter, route({
     summary: "Authorize device code",
     description: "Authorizes a device code, linking it to the authenticated user's session. Once authorized, the device can retrieve the session token via polling.",
     tag: "Device authentication",

@@ -380,33 +380,44 @@ const createTelnetConnectionForSession = async (sessionId, entry, organizationId
 
     if (!ip) throw new Error("Missing host configuration");
 
-    const dataSocket = await openEngineSession(
-        sessionId, SessionType.Telnet, ip, port, {}, [], entry.config?.engineId
-    );
+    // L6: everything after openEngineSession must be atomic - on failure the
+    // socket is destroyed and the half-initialized session is cleaned up.
+    let dataSocket;
+    try {
+        dataSocket = await openEngineSession(
+            sessionId, SessionType.Telnet, ip, port, {}, [], entry.config?.engineId
+        );
 
-    await SessionManager.initRecording(sessionId, organizationId);
+        await SessionManager.initRecording(sessionId, organizationId);
 
-    dataSocket.setEncoding("utf8");
-    dataSocket.on("data", (text) => SessionManager.appendLog(sessionId, text));
-    dataSocket.on("close", () => {
-        logger.info("Telnet data connection closed", { sessionId });
-        if (!SessionManager.get(sessionId)?._removing) {
-            SessionManager.markFailed(sessionId, "Connection lost");
-            SessionManager.remove(sessionId, { code: 4017, reason: "Connection lost" });
-        }
-    });
-    dataSocket.on("error", (err) => {
-        logger.error("Telnet data socket error", { sessionId, error: err.message });
+        dataSocket.setEncoding("utf8");
+        dataSocket.on("data", (text) => SessionManager.appendLog(sessionId, text));
+        dataSocket.on("close", () => {
+            logger.info("Telnet data connection closed", { sessionId });
+            if (!SessionManager.get(sessionId)?._removing) {
+                SessionManager.markFailed(sessionId, "Connection lost");
+                SessionManager.remove(sessionId, { code: 4017, reason: "Connection lost" });
+            }
+        });
+        dataSocket.on("error", (err) => {
+            logger.error("Telnet data socket error", { sessionId, error: err.message });
+            SessionManager.markFailed(sessionId, err.message);
+            SessionManager.remove(sessionId, { code: 4017, reason: err.message });
+        });
+
+        SessionManager.setConnection(sessionId, {
+            dataSocket,
+            sessionId,
+            type: "telnet",
+            auditLogId: session.auditLogId,
+        });
+    } catch (err) {
+        try { dataSocket?.destroy(); } catch {}
+        logger.error("Telnet session setup failed", { sessionId, error: err.message });
         SessionManager.markFailed(sessionId, err.message);
         SessionManager.remove(sessionId, { code: 4017, reason: err.message });
-    });
-
-    SessionManager.setConnection(sessionId, {
-        dataSocket,
-        sessionId,
-        type: "telnet",
-        auditLogId: session.auditLogId,
-    });
+        throw err;
+    }
 
     logger.info("Telnet connected", { sessionId, ip, port });
     return { success: true };

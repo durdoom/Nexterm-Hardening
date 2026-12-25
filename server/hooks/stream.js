@@ -66,7 +66,9 @@ const attachViewer = async (ws, sessionId, ctx, pinnedMonitor = null) => {
     }, PERMISSION_CHECK_INTERVAL);
 
     const pingTimer = setInterval(() => {
-        if (ws.readyState === ws.OPEN) ws.ping();
+        // N12: skip ping when backpressure is high; ping failure must not throw.
+        if (ws.readyState !== ws.OPEN || ws.bufferedAmount > 1 * 1024 * 1024) return;
+        try { ws.ping(() => {}); } catch { /* socket already tearing down */ }
     }, PING_INTERVAL);
 
     relayStream(ws, socket, {

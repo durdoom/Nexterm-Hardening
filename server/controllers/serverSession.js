@@ -454,7 +454,9 @@ const validateSessionOwnership = (accountId, sessionId) => {
 const startSharing = (accountId, sessionId, writable = false) => {
     const { error } = validateSessionOwnership(accountId, sessionId);
     if (error) return error;
-    return { shareId: SessionManager.startSharing(sessionId, writable), writable };
+    const shareId = SessionManager.startSharing(sessionId, writable);
+    if (!shareId) return { code: 409, message: "Session is no longer available" }; // L3
+    return { shareId, writable };
 };
 
 const stopSharing = (accountId, sessionId) => {
