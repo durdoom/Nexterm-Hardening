@@ -62,6 +62,9 @@ export const UserProvider = ({ children }) => {
                 setSessionToken(null);
                 localStorage.removeItem("sessionToken");
                 checkFirstTimeSetup();
+            } else {
+                // N7: network/parse errors must not clobber the active session
+                console.error("Session check failed, keeping current session:", error);
             }
         }
     };

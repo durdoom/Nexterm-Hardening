@@ -62,7 +62,13 @@ export const request = async (url, method, body, headers) => {
     if (response.status === 401) throw new Error("Unauthorized");
 
     const rawData = await response.text();
-    const data = rawData ? JSON.parse(rawData) : rawData.toString();
+    let data;
+    try {
+        data = rawData ? JSON.parse(rawData) : rawData.toString();
+    } catch {
+        // N7: non-JSON response (e.g. SPA fallback) must not surface as SyntaxError
+        throw new Error("Invalid server response");
+    }
 
     if (data.code >= 300) throw data;
 

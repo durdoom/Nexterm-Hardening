@@ -13,12 +13,16 @@ const renderInline = (tokens, keyPrefix) =>
             case "del": return <del key={key}>{renderInline(tok.tokens, key)}</del>;
             case "codespan": return <code key={key} className="inline-code">{decode(tok.text)}</code>;
             case "br": return <br key={key} />;
-            case "link":
+            case "link": {
+                // M2: only allow safe URL schemes - block javascript:/data:/vbscript: XSS.
+                const raw = tok.href || "";
+                const safe = /^(https?:|mailto:)/i.test(raw) ? raw : "#";
                 return (
-                    <a key={key} href={tok.href} target="_blank" rel="noopener noreferrer">
+                    <a key={key} href={safe} target="_blank" rel="noopener noreferrer">
                         {renderInline(tok.tokens, key)}
                     </a>
                 );
+            }
             default: return tok.tokens ? renderInline(tok.tokens, key) : decode(tok.text ?? tok.raw ?? "");
         }
     });
