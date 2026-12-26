@@ -6,6 +6,7 @@ const Tag = require("../models/Tag");
 const AuditLog = require("../models/AuditLog");
 const { listFolders } = require("./folder");
 const { hasOrganizationAccess, hasOrganizationPermission, hasAccountPermission, validateFolderAccess } = require("../utils/permission");
+const { passesGrantGate, filterGrantedEntries, isEntryRestricted, subjectIdsForAccount } = require("../utils/entryAccessGrants");
 const { Permission } = require("../permissions/registry");
 const { Op } = require("sequelize");
 const Identity = require("../models/Identity");
@@ -36,17 +37,22 @@ const PROTOCOL_RENDERERS = {
     ftps: "sftp",
 };
 
-const validateEntryAccess = async (accountId, entry, errorMessage = "You don't have permission to access this entry", requiredPermission = null) => {
-    if (!entry) return { code: 401, message: "Entry does not exist" };
+const validateEntryAccess = async (rawAccountId, entry, errorMessage = "You don't have permission to access this entry", requiredPermission = null) => {
+    const accountId = Number(rawAccountId);
+    if (!entry || !Number.isInteger(accountId) || accountId <= 0) return { code: 401, message: "Entry does not exist" };
+
+    // E1: explicit entry access grants restrict visibility before any scope/permission check.
+    if (!(await passesGrantGate(accountId, entry))) return { code: 403, message: errorMessage };
 
     const { organizationId, accountId: ownerAccountId } = await getEntryScope(entry);
+    const explicitlyGranted = (await isEntryRestricted(entry.id)) && !(ownerAccountId && ownerAccountId === accountId);
 
     if (organizationId) {
         const allowed = requiredPermission
             ? await hasOrganizationPermission(accountId, organizationId, requiredPermission)
             : await hasOrganizationAccess(accountId, organizationId);
         if (!allowed) return { code: 403, message: `You don't have access to this organization's entry` };
-    } else if (ownerAccountId && ownerAccountId !== accountId) {
+    } else if (ownerAccountId && ownerAccountId !== accountId && !explicitlyGranted) {
         return { code: 403, message: errorMessage };
     } else if (requiredPermission && !(await hasAccountPermission(accountId, requiredPermission))) {
         return { code: 403, message: errorMessage };
@@ -364,16 +370,32 @@ module.exports.listEntries = async (accountId) => {
     };
     flattenFolders(folders);
 
+    // E1: include entries explicitly granted to the account even if outside folder/organization scope.
+    const grantedIds = (await EntryShare.findAll({
+        attributes: ["entryId"],
+        raw: true,
+        where: {
+            [Op.or]: [
+                { subjectType: "account", subjectId: accountId },
+                { subjectType: "group", subjectId: { [Op.in]: (await subjectIdsForAccount(accountId)).groups } },
+            ],
+        },
+    })).map(r => r.entryId);
+
     let entries = await Entry.findAll({
         where: {
             [Op.or]: [
                 { folderId: { [Op.in]: folderIds } },
                 { organizationId: { [Op.in]: organizationIds }, folderId: null },
                 { accountId: accountId, folderId: null },
+                { id: { [Op.in]: grantedIds } },
             ],
         },
         order: [["folderId", "ASC"], ["position", "ASC"]],
     });
+
+    // E1: hide explicitly restricted entries the account has no grant for.
+    entries = await filterGrantedEntries(accountId, entries);
 
     const entryIds = entries.map(e => e.id);
     const allEntryIdentities = entryIds.length ? await EntryIdentity.findAll({
@@ -859,3 +881,54 @@ module.exports.getRecentConnections = async (accountId, limit = 5) => {
         return [];
     }
 };
+
+// E1 — Entry Access Grants management (owner of the entry scope only, audited).
+const EntryShare = require("../models/EntryShare");
+
+const listEntryShares = async (accountId, entryId) => {
+    const entry = await Entry.findByPk(entryId);
+    const accessCheck = await validateEntryAccess(accountId, entry, "You don't have permission to manage this entry", Permission.RESOURCES_MANAGE);
+    if (!accessCheck.valid) return accessCheck;
+    const shares = await EntryShare.findAll({ where: { entryId }, raw: true });
+    return shares.map(({ entryId, subjectType, subjectId, createdAt }) => ({ entryId, subjectType, subjectId, createdAt }));
+};
+
+const addEntryShare = async (rawAccountId, entryId, subjectType, subjectId) => {
+    const accountId = Number(rawAccountId);
+    const entry = await Entry.findByPk(entryId);
+    const accessCheck = await validateEntryAccess(accountId, entry, "You don't have permission to manage this entry", Permission.RESOURCES_MANAGE);
+    if (!accessCheck.valid) return accessCheck;
+    if (!["account", "group"].includes(subjectType)) return { code: 400, message: "subjectType must be account|group" };
+    if (!Number.isInteger(subjectId) || subjectId <= 0) return { code: 400, message: "subjectId must be a positive integer" };
+    if (subjectType === "account") {
+        const Account = require("../models/Account");
+        if (!(await Account.findByPk(subjectId))) return { code: 404, message: "Account not found" };
+    } else {
+        const PermissionGroup = require("../models/PermissionGroup");
+        if (!(await PermissionGroup.findByPk(subjectId))) return { code: 404, message: "Permission group not found" };
+    }
+    const [row, created] = await EntryShare.findOrCreate({ where: { entryId, subjectType, subjectId } });
+    if (created) {
+        await createAuditLog({ accountId, organizationId: entry.organizationId,
+            action: "entry.share_add", resource: RESOURCE_TYPES.ENTRY, resourceId: entryId,
+            details: { subjectType, subjectId } });
+    }
+    return { entryId, subjectType, subjectId, created };
+};
+
+const removeEntryShare = async (accountId, entryId, subjectType, subjectId) => {
+    const entry = await Entry.findByPk(entryId);
+    const accessCheck = await validateEntryAccess(accountId, entry, "You don't have permission to manage this entry", Permission.RESOURCES_MANAGE);
+    if (!accessCheck.valid) return accessCheck;
+    const deleted = await EntryShare.destroy({ where: { entryId, subjectType, subjectId } });
+    if (deleted) {
+        await createAuditLog({ accountId, organizationId: entry.organizationId,
+            action: "entry.share_remove", resource: RESOURCE_TYPES.ENTRY, resourceId: entryId,
+            details: { subjectType, subjectId } });
+    }
+    return { removed: !!deleted };
+};
+
+module.exports.listEntryShares = listEntryShares;
+module.exports.addEntryShare = addEntryShare;
+module.exports.removeEntryShare = removeEntryShare;

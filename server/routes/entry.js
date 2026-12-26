@@ -1,5 +1,5 @@
 const { Router } = require("express");
-const { createEntry, deleteEntry, editEntry, getEntry, listEntries, duplicateEntry, importSSHConfig, repositionEntry, getRecentConnections, wakeEntry } = require("../controllers/entry");
+const { createEntry, deleteEntry, editEntry, getEntry, listEntries, duplicateEntry, importSSHConfig, repositionEntry, getRecentConnections, wakeEntry, listEntryShares, addEntryShare, removeEntryShare } = require("../controllers/entry");
 const { createServerValidation, updateServerValidation, repositionServerValidation, importSSHConfigValidation } = require("../validations/server");
 const Joi = require("joi");
 const { route } = require("../utils/route");
@@ -119,6 +119,33 @@ app.post("/:entryId/wake", route({
     if (result?.code) return res.json(result);
 
     res.json({ message: "Wake-On-LAN packet sent successfully" });
+});
+
+module.exports = app;
+
+app.get("/:entryId/shares", route({
+    summary: "List entry access grants",
+}), async (req, res) => {
+    const result = await listEntryShares(req.user.id, parseInt(req.params.entryId));
+    if (result?.code) return res.status(result.code).json({ message: result.message });
+    res.json(result);
+});
+
+app.post("/:entryId/shares", route({
+    summary: "Grant entry access to an account or permission group",
+    body: Joi.object({ subjectType: Joi.string().valid("account", "group").required(), subjectId: Joi.number().integer().min(1).required() }),
+}), async (req, res) => {
+    const result = await addEntryShare(req.user.id, parseInt(req.params.entryId), req.body.subjectType, req.body.subjectId);
+    if (result?.code) return res.status(result.code).json({ message: result.message });
+    res.json(result);
+});
+
+app.delete("/:entryId/shares/:subjectType/:subjectId", route({
+    summary: "Revoke entry access grant",
+}), async (req, res) => {
+    const result = await removeEntryShare(req.user.id, parseInt(req.params.entryId), req.params.subjectType, parseInt(req.params.subjectId));
+    if (result?.code) return res.status(result.code).json({ message: result.message });
+    res.json(result);
 });
 
 module.exports = app;
