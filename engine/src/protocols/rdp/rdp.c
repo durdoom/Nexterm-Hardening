@@ -862,6 +862,7 @@ static BOOL push_settings(const rdp_t* rdp, rdpSettings* s) {
     freerdp_settings_set_uint32(s, FreeRDP_GlyphSupportLevel, GLYPH_SUPPORT_FULL);
     freerdp_settings_set_uint32(s, FreeRDP_OsMajorType, OSMAJORTYPE_UNSPECIFIED);
     freerdp_settings_set_uint32(s, FreeRDP_OsMinorType, OSMINORTYPE_UNSPECIFIED);
+    freerdp_settings_set_bool(s, FreeRDP_ConsoleSession, rdp->console_session);
     freerdp_settings_set_bool(s, FreeRDP_DesktopResize, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_UseMultimon, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_AllowUnanouncedOrdersFromServer, TRUE);
@@ -1126,6 +1127,7 @@ static int rdp_open(nx_source* src, const nx_params* params) {
     rdp->full_window_drag = param_bool(params, "enable-full-window-drag");
     rdp->desktop_composition = param_bool(params, "enable-desktop-composition");
     rdp->menu_animations = param_bool(params, "enable-menu-animations");
+    rdp->console_session = param_bool(params, "console-session");
 
     const char* layout = param_or(params, "server-layout", NX_RDP_DEFAULT_KEYMAP);
     rdp->keymap = nx_rdp_keymap_find(layout);

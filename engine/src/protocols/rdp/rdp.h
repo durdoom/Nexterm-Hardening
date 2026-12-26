@@ -34,7 +34,7 @@ typedef struct rdp_source {
     char* security;
     char* cert_fingerprints;
     char* drive_name;
-    bool ignore_cert, reconnect_to_resize, audio;
+    bool ignore_cert, reconnect_to_resize, audio, console_session;
     bool wallpaper, theming, font_smoothing, full_window_drag, desktop_composition, menu_animations;
     int width, height, scale, max_monitors;
     const nx_rdp_keymap* keymap;
