@@ -8,9 +8,18 @@ const generateToken = () => {
     return { token, tokenHash: hashToken(token) };
 };
 
+const ENROLLMENT_TOKEN_TTL_MS = parseInt(process.env.ENROLLMENT_TOKEN_TTL_H || '24', 10) * 3600 * 1000;
+
 module.exports.createEngine = async (name) => {
     const { token, tokenHash } = generateToken();
-    const engine = await Engine.create({ name, registrationTokenHash: tokenHash });
+    const now = new Date();
+    const engine = await Engine.create({
+        name,
+        registrationTokenHash: tokenHash,
+        tokenIssuedAt: now,
+        tokenExpiresAt: new Date(now.getTime() + ENROLLMENT_TOKEN_TTL_MS),
+        status: 'active',
+    });
     return { engine, token };
 };
 
@@ -35,12 +44,30 @@ module.exports.regenerateToken = async (id) => {
     if (!engine) return null;
     if (engine.isLocal) return { error: "local" };
     const { token, tokenHash } = generateToken();
-    await Engine.update({ registrationTokenHash: tokenHash }, { where: { id } });
-    return { engine: { ...engine.toJSON(), name: engine.name }, token };
+    const now = new Date();
+    await Engine.update({
+        registrationTokenHash: tokenHash,
+        tokenIssuedAt: now,
+        tokenExpiresAt: new Date(now.getTime() + ENROLLMENT_TOKEN_TTL_MS),
+        status: 'active',
+    }, { where: { id } });
+    return { engine: { ...(engine.dataValues || engine), name: engine.name }, token };
 };
 
 module.exports.findByToken = async (token) => {
-    return Engine.findOne({ where: { registrationTokenHash: hashToken(token) } });
+    const engine = await Engine.findOne({ where: { registrationTokenHash: hashToken(token) } });
+    if (!engine) return null;
+    if (engine.status === 'revoked') return null;
+    if (engine.tokenExpiresAt && new Date(engine.tokenExpiresAt) < new Date()) return null;
+    return engine;
+};
+
+module.exports.revokeToken = async (id) => {
+    const engine = await Engine.findByPk(id);
+    if (!engine) return null;
+    if (engine.isLocal) return { error: 'local' };
+    await Engine.update({ status: 'revoked' }, { where: { id } });
+    return { ...(engine.dataValues || engine), status: 'revoked' };
 };
 
 module.exports.updateLastConnected = async (id) => {

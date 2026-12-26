@@ -20,6 +20,23 @@ module.exports = db.define("engines", {
             allowNull: false,
             defaultValue: false,
         },
+        tokenIssuedAt: {
+            type: Sequelize.DATE,
+            allowNull: true,
+        },
+        tokenExpiresAt: {
+            type: Sequelize.DATE,
+            allowNull: true,
+        },
+        status: {
+            type: Sequelize.STRING(16),
+            allowNull: false,
+            defaultValue: 'active',
+        },
+        boundAsset: {
+            type: Sequelize.STRING(255),
+            allowNull: true,
+        },
     },
     { freezeTableName: true, timestamps: true },
 );

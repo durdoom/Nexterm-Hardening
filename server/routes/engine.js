@@ -2,7 +2,7 @@
 const { Router } = require("express");
 const { route } = require("../utils/route");
 const { objectList } = require("../validations/common");
-const { createEngine, listEngines, deleteEngine, regenerateToken } = require("../controllers/engine");
+const { createEngine, listEngines, deleteEngine, regenerateToken, revokeToken } = require("../controllers/engine");
 const controlPlane = require("../lib/controlPlane/ControlPlaneServer");
 const { sendError } = require("../utils/error");
 const { createEngineValidation } = require("../validations/engine");
@@ -70,6 +70,21 @@ app.delete("/:id", route({
         controlPlane.disconnectEngine(engine.id);
 
         res.json({ success: true });
+    } catch (err) {
+        sendError(res, 500, 500, err.message);
+    }
+});
+
+app.post("/:id/revoke", route({
+    summary: "Revoke engine token",
+    description: "Revokes the registration token of an engine. The engine can no longer re-enroll until a new token is generated.",
+}), async (req, res) => {
+    try {
+        const engine = await revokeToken(req.params.id);
+        if (!engine) return sendError(res, 404, 404, "Engine not found");
+        if (engine.error === "local") return sendError(res, 403, 403, "Cannot revoke the local engine token");
+        controlPlane.disconnectEngine(String(engine.id));
+        res.json({ success: true, status: engine.status });
     } catch (err) {
         sendError(res, 500, 500, err.message);
     }
