@@ -26,6 +26,11 @@ module.exports = db.define("permission_groups", {
         allowNull: false,
         defaultValue: false,
     },
+    roleCode: {
+        type: Sequelize.STRING(50),
+        allowNull: true,
+        unique: true,
+    },
     roleSortOrder: {
         type: Sequelize.INTEGER,
         allowNull: false,

@@ -30,6 +30,25 @@ const groupsGrantBeyondCaller = async (caller, groupIds) => {
 };
 
 const ADMIN_GROUP_FORBIDDEN = { code: 403, message: "Only administrators can manage the administrator group" };
+// R1-fix: managed-role groups are policy objects; composition (permissions,
+// membership via group API) changes and lifecycle only by isAdmin. Membership
+// changes go through the R1 role-assignment API instead.
+const MANAGED_ROLE_FORBIDDEN = { code: 403, message: "Only administrators can modify a managed role" };
+
+const isManagedRole = (group) => !!group?.isManagedRole;
+const callerIsAdmin = async (caller) => {
+    if (caller?.isAdmin) return true;
+    if (!caller?.id) return false;
+    const adminGroupIds = await getAdminGroupIds();
+    return (await GroupMember.count({ where: { accountId: caller.id, groupId: { [Op.in]: adminGroupIds } } })) > 0;
+};
+// R1-fix (2): guard legacy group-management paths against uncontrolled managed-role operations
+const managedRoleGuard = async (groupId, caller) => {
+    const group = await PermissionGroup.findByPk(groupId);
+    if (!group) return { code: 404, message: "Group not found" };
+    if (isManagedRole(group) && !(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
+    return null;
+};
 const GRANT_FORBIDDEN = { code: 403, message: "You can only grant permissions that you hold yourself" };
 
 const userView = toAccountView;
@@ -115,10 +134,14 @@ module.exports.createGroup = async ({ name, color }) => {
     return group;
 };
 
-module.exports.updateGroup = async (groupId, { name, color, sortOrder }) => {
+module.exports.updateGroup = async (groupId, { name, color, sortOrder }, caller) => {
     const group = await PermissionGroup.findByPk(groupId);
     if (!group) return { code: 404, message: "Group not found" };
     if (isBuiltIn(group)) return { code: 400, message: "Built-in groups cannot be modified" };
+    if (isManagedRole(group) && !(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
+    // roleCode is an immutable policy identifier - never settable through this API
+    if (group.isManagedRole && group.roleCode && name !== undefined && name.trim() !== group.name)
+        return { code: 400, message: "Managed role groups cannot be renamed" };
 
     const updates = {};
     if (name !== undefined) updates.name = name.trim();
@@ -129,10 +152,11 @@ module.exports.updateGroup = async (groupId, { name, color, sortOrder }) => {
     return await PermissionGroup.findByPk(groupId);
 };
 
-module.exports.deleteGroup = async (groupId) => {
+module.exports.deleteGroup = async (groupId, caller) => {
     const group = await PermissionGroup.findByPk(groupId);
     if (!group) return { code: 404, message: "Group not found" };
     if (isBuiltIn(group)) return { code: 400, message: "Built-in groups cannot be deleted" };
+    if (isManagedRole(group) && !(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
 
     await GroupPermission.destroy({ where: { groupId } });
     await GroupMember.destroy({ where: { groupId } });
@@ -146,6 +170,7 @@ module.exports.setGroupPermissions = async (groupId, permissions, caller) => {
     const group = await PermissionGroup.findByPk(groupId);
     if (!group) return { code: 404, message: "Group not found" };
     if (group.isAdmin) return { code: 400, message: "The administrator group already grants every permission" };
+    if (isManagedRole(group) && !(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
     if (grantsBeyondCaller(caller, permissions)) return GRANT_FORBIDDEN;
 
     await applyTriState(GroupPermission, registry.SCOPES.SYSTEM, { groupId }, permissions);
@@ -156,6 +181,10 @@ module.exports.addGroupMember = async (groupId, accountId, caller) => {
     const group = await PermissionGroup.findByPk(groupId);
     if (!group) return { code: 404, message: "Group not found" };
     if (group.isAdmin && !caller?.isAdmin) return ADMIN_GROUP_FORBIDDEN;
+    if (isManagedRole(group)) {
+        if (!(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
+        if (Number(accountId) === Number(caller?.id)) return { code: 403, message: "Self-assignment of roles is not allowed" };
+    }
     if (await groupsGrantBeyondCaller(caller, [group.id])) return GRANT_FORBIDDEN;
 
     const account = await Account.findByPk(accountId);
@@ -169,6 +198,7 @@ module.exports.removeGroupMember = async (groupId, accountId, caller) => {
     const group = await PermissionGroup.findByPk(groupId);
     if (!group) return { code: 404, message: "Group not found" };
     if (group.isAdmin && !caller?.isAdmin) return ADMIN_GROUP_FORBIDDEN;
+    if (isManagedRole(group) && !(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
 
     if (group.isAdmin && (await countAdmins()) <= 1)
         return { code: 400, message: "You cannot remove the last administrator" };
@@ -207,6 +237,16 @@ module.exports.setUserGroups = async (accountId, groupIds, caller) => {
     const willBeAdmin = keepIds.some((id) => adminGroupIds.includes(id));
 
     if (!caller?.isAdmin && (willBeAdmin || (await isAccountAdmin(accountId)))) return ADMIN_GROUP_FORBIDDEN;
+
+    // R1-fix (2): managed-role operations via the legacy groups API
+    const allGroupsById = new Set(groups.map((g) => g.id));
+    const managedIds = keepIds.filter((id) => allGroupsById.has(id) &&
+        groups.find((g) => g.id === id)?.isManagedRole);
+    if (managedIds.length) {
+        if (!(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
+        if (managedIds.length > 1) return { code: 400, message: "A user can hold only one primary managed role" };
+        if (Number(accountId) === Number(caller?.id)) return { code: 403, message: "Self-assignment of roles is not allowed" };
+    }
 
     if (!willBeAdmin && (await isAccountAdmin(accountId)) && (await countAdmins()) <= 1)
         return { code: 400, message: "You cannot remove the last administrator" };

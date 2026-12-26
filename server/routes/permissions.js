@@ -49,12 +49,12 @@ app.patch("/groups/:id", route({
     summary: "Update permission group",
     body: updateGroupValidation,
 }), async (req, res) => {
-    handle(res, await controller.updateGroup(req.params.id, req.body));
+    handle(res, await controller.updateGroup(req.params.id, req.body, req.permissions ? { ...req.permissions, id: req.user.id } : { id: req.user.id }));
 });
 
 app.delete("/groups/:id", route({
     summary: "Delete permission group",
-}), async (req, res) => handle(res, await controller.deleteGroup(req.params.id)));
+}), async (req, res) => handle(res, await controller.deleteGroup(req.params.id, req.permissions ? { ...req.permissions, id: req.user.id } : { id: req.user.id })));
 
 app.put("/groups/:id/permissions", route({
     summary: "Set group permissions",
