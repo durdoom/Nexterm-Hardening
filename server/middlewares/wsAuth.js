@@ -187,11 +187,27 @@ const authenticateTicket = async (ws, query, reqPath) => {
 
     await Session.update({ lastActivity: new Date() }, { where: { id: session.id } });
 
+    // E3: assist-scoped ticket — requester must still hold an ACTIVE assist bound to this entry.
+    const assist = claims.data?.assistId ? remoteAssist.checkAssistJoin(user.id, claims.data.assistId) : null;
+    if (claims.data?.assistId) {
+        if (!assist || claims.data.role !== "assist-viewer") return ws.close(4003, "Assist session is not active"), null;
+        if (assist.entryId !== claims.entryId) return ws.close(4003, "Ticket does not match the assisted entry"), null;
+        const requestedSessionId = query.sessionId;
+        if (assist.targetSessionId && requestedSessionId && assist.targetSessionId !== requestedSessionId)
+            return ws.close(4003, "Ticket does not match the target session"), null;
+    }
+
     let serverSession = null;
     let entryIdToCheck = claims.entryId;
     if (claims.sessionId) {
         serverSession = SessionManager.get(claims.sessionId);
-        if (!serverSession || serverSession.accountId !== user.id) {
+        if (claims.data?.assistId) {
+            // E3: assisted session belongs to the consent owner and to the assisted entry.
+            if (!serverSession || serverSession.accountId !== assist.ownerId || serverSession.entryId !== assist.entryId) {
+                ws.close(4003, "Unauthorized session access");
+                return null;
+            }
+        } else if (!serverSession || serverSession.accountId !== user.id) {
             ws.close(4003, "Unauthorized session access");
             return null;
         }
@@ -208,7 +224,7 @@ const authenticateTicket = async (ws, query, reqPath) => {
         if (!accessResult.valid) return ws.close(4005, "You don't have access to this entry"), null;
     }
 
-    return { session, user, entry, serverSession };
+    return { session, user, entry, serverSession, assistScope: assist || null };
 };
 
 module.exports = async (ws, req) => {
@@ -250,7 +266,9 @@ module.exports = async (ws, req) => {
         }
     }
 
-    const result = await resolveIdentity(entry, identityId, directIdentity, user.id);
+    // E3: assist viewer joins the consent owner's session — identity scope follows the assist owner.
+    const identityScopeUserId = baseAuth.assistScope ? baseAuth.assistScope.ownerId : user.id;
+    const result = await resolveIdentity(entry, identityId, directIdentity, identityScopeUserId);
     const identity = result?.identity !== undefined ? result.identity : result;
 
     if (result.accessDenied) {

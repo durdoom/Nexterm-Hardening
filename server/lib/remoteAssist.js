@@ -40,11 +40,27 @@ const ensureTimer = () => {
     if (!cleanupTimer) cleanupTimer = setInterval(() => { prune(); if (!assists.size) { clearInterval(cleanupTimer); cleanupTimer = null; } }, 30 * 1000).unref?.();
 };
 
+// E3/F2: resolve the assist target (consent owner) — entry.accountId is NOT reliable for
+// organizational entries. Priority: explicit per-account entry_shares grant, else scope owner
+// (folder.accountId / entry.accountId via getEntryScope). Group grants do NOT designate a person.
+const resolveAssistOwner = async (entry, requesterId) => {
+    const EntryShare = require("../models/EntryShare");
+    const shares = await EntryShare.findAll({ where: { entryId: entry.id, subjectType: "account" }, order: [["createdAt", "ASC"]], raw: true });
+    // Explicit account grant not pointing at the requester designates the consent owner.
+    const target = shares.find(sh => sh.subjectId !== requesterId);
+    if (target) return target.subjectId;
+    const { getEntryScope } = require("../utils/resourceValidation");
+    const { accountId } = await getEntryScope(entry);
+    return accountId || null;
+};
+
 const requestAssist = async ({ requesterId, entry, organizationId, reason, ipAddress, userAgent }) => {
     ensureTimer();
     const assistId = crypto.randomBytes(12).toString("base64url");
+    const ownerId = await resolveAssistOwner(entry, requesterId);
+    if (!ownerId || ownerId === requesterId) return { code: 422, message: "No assist target user resolvable for this entry" };
     const state = {
-        assistId, requesterId, ownerId: entry.accountId, entryId: entry.id,
+        assistId, requesterId, ownerId, entryId: entry.id,
         organizationId: organizationId || null, reason: reason || null,
         status: "pending", createdAt: Date.now(), consentExpiresAt: Date.now() + CONSENT_TTL_MS,
         ipAddress, userAgent,
@@ -59,6 +75,20 @@ const requestAssist = async ({ requesterId, entry, organizationId, reason, ipAdd
     return { assistId, consentExpiresIn: CONSENT_TTL_MS / 1000 };
 };
 
+const revokeAssist = async ({ assistId, ownerId }) => {
+    const a = assists.get(assistId);
+    if (!a || a.ownerId !== ownerId) return { code: 404, message: "Assist request not found" };
+    if (a.status !== "active") return { code: 409, message: `Request is ${a.status}` };
+    a.status = "ended";
+    a.decidedAt = Date.now();
+    await createAuditLog({
+        accountId: ownerId, organizationId: a.organizationId,
+        action: "assist.revoke", resource: "entry", resourceId: a.entryId,
+        details: { assistId, requesterId: a.requesterId },
+    });
+    return { assistId, status: "ended" };
+};
+
 const getPendingForOwner = (ownerId) =>
     [...assists.values()].filter(a => a.status === "pending" && a.ownerId === ownerId)
         .map(({ assistId, requesterId, entryId, reason, consentExpiresAt }) =>
@@ -69,6 +99,15 @@ const decideAssist = async ({ assistId, ownerId, decision, sessionId, organizati
     if (!a || a.ownerId !== ownerId) return { code: 404, message: "Assist request not found" };
     if (a.status !== "pending") return { code: 409, message: `Request is ${a.status}` };
     if (Date.now() > a.consentExpiresAt) { a.status = "expired"; return { code: 410, message: "Consent window expired" }; }
+    // E3/F2: the granted session must belong to the consent owner and to the assisted entry.
+    if (decision === "grant") {
+        if (!sessionId) return { code: 400, message: "sessionId required for grant" };
+        const SessionManager = require("./SessionManager");
+        const s = SessionManager.get(sessionId);
+        if (!s || s.accountId !== ownerId) return { code: 403, message: "Session does not belong to the consent owner" };
+        if (s.entryId !== a.entryId) return { code: 403, message: "Session does not belong to the assisted entry" };
+        a.sessionEntryId = s.entryId; a.sessionAccountId = s.accountId;
+    }
     a.status = decision === "grant" ? "active" : "denied";
     a.decidedAt = Date.now();
     a.lastActivityAt = a.decidedAt;
@@ -98,7 +137,7 @@ const checkAssistJoin = (accountId, assistId) => {
     const a = assists.get(assistId);
     if (!a || a.requesterId !== accountId || a.status !== "active") return null;
     a.lastActivityAt = Date.now();
-    return { targetSessionId: a.targetSessionId, entryId: a.entryId, assistId };
+    return { targetSessionId: a.targetSessionId, entryId: a.entryId, assistId, ownerId: a.ownerId };
 };
 
-module.exports = { requestAssist, getPendingForOwner, decideAssist, checkActive, getState, checkAssistJoin, ASSIST_TICKET_TTL_MS, CONSENT_TTL_MS };
+module.exports = { requestAssist, getPendingForOwner, decideAssist, revokeAssist, checkActive, getState, checkAssistJoin, ASSIST_TICKET_TTL_MS, CONSENT_TTL_MS };
