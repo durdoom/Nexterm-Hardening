@@ -10,6 +10,7 @@ const { resolveIdentity } = require("../utils/identityResolver");
 const { applyEffectiveEntryConfig } = require("../utils/folderInheritance");
 const { isGuestExpired } = require("../utils/demoMode");
 const { redeemTicket, diagnoseTicket } = require("../utils/oneTimeTicket");
+const remoteAssist = require("../lib/remoteAssist");
 
 const SHARED_ENTRY_ATTRIBUTES = ["id", "type", "config", "folderId", "organizationId", "accountId", "integrationId"];
 
@@ -78,6 +79,41 @@ const authenticateOrganizationJoin = async (ws, query) => {
         session: auth.session,
         isOrgJoin: true,
         shareWritable: access.writable,
+    });
+};
+
+
+const authenticateAssistJoin = async (ws, query) => {
+    const { assistId } = query;
+    if (!assistId) return null;
+
+    const auth = await authenticateToken(ws, query.sessionToken);
+    if (!auth) return null;
+
+    const assist = remoteAssist.checkAssistJoin(auth.user.id, assistId);
+    if (!assist) return ws.close(4003, "Assist session is not active"), null;
+
+    const targetSessionId = assist.targetSessionId;
+    const serverSession = targetSessionId ? SessionManager.get(targetSessionId) : null;
+    if (!serverSession) return ws.close(4007, "Assist target session not found"), null;
+
+    const entry = await Entry.findByPk(serverSession.entryId, { attributes: SHARED_ENTRY_ATTRIBUTES });
+    if (!entry) return ws.close(4005, "Entry not found"), null;
+    await applyEffectiveEntryConfig(entry);
+
+    SessionManager.updateActivity(targetSessionId);
+    require("../controllers/audit").createAuditLog({
+        accountId: auth.user.id, organizationId: entry.organizationId || null,
+        action: "assist.join", resource: "entry", resourceId: entry.id,
+        details: { assistId, targetSessionId },
+        ipAddress: query.ip || "unknown", userAgent: query.userAgent || "unknown",
+    }).catch(() => {});
+
+    return buildSharedContext(query, serverSession, entry, {
+        user: auth.user,
+        session: auth.session,
+        isAssistJoin: true,
+        shareWritable: false,
     });
 };
 
@@ -178,6 +214,9 @@ const authenticateTicket = async (ws, query, reqPath) => {
 module.exports = async (ws, req) => {
     const sharedAuth = await authenticateSharedSession(ws, req.query);
     if (sharedAuth) return sharedAuth;
+
+    const assistAuth = await authenticateAssistJoin(ws, req.query);
+    if (assistAuth) return assistAuth;
 
     const orgJoinAuth = await authenticateOrganizationJoin(ws, req.query);
     if (orgJoinAuth) return orgJoinAuth;

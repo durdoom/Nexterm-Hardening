@@ -40,6 +40,7 @@ module.exports = (app) => {
     app.use("/api/engines", authenticate, requirePermission(Permission.SETTINGS_ENGINES), require("./engine"));
     app.use("/api/agents", authenticate, requirePermission(Permission.SETTINGS_ENGINES), require("./agent"));
     app.use("/api/agent", require("./agentEnroll"));
+    app.use("/api/assist", require("./remoteAssist"));
 
     app.use("/api/scripts", authenticate, require("./scripts"));
     app.use("/api/themes", authenticate, require("./theme"));
