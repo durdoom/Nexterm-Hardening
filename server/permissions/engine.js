@@ -81,10 +81,17 @@ const getOrganizationPermissions = async (accountId, organizationId) => {
     });
 
     if (systemAdmin) return { isOwner: !!membership && membership.role === "owner", isAdmin: true, permissions: registry.allOrgIds() };
-    if (manageAll) return { isOwner: false, isAdmin: false, permissions: [Permission.ORG_MANAGE] };
+
+    const grantsManageAll = (permissions) => {
+        if (manageAll && !permissions.has(Permission.ORG_MANAGE)) permissions.add(Permission.ORG_MANAGE);
+        return permissions;
+    };
+
     if (!membership) {
         // view_all sees the organization but inherits no org.* operations from it.
         if (viewAll) return { isOwner: false, isAdmin: false, viewOnly: true, permissions: [] };
+        // manage_all alone: structural administration of every organization.
+        if (manageAll) return { isOwner: false, isAdmin: false, permissions: [Permission.ORG_MANAGE] };
         return { isOwner: false, isAdmin: false, permissions: [] };
     }
     if (membership.role === "owner") return { isOwner: true, isAdmin: false, permissions: registry.allOrgIds() };
@@ -95,11 +102,13 @@ const getOrganizationPermissions = async (accountId, organizationId) => {
     const overrideMap = new Map(overrides.map((o) => [o.permission, o.value]));
     const baseline = new Set(system.permissions);
 
-    const permissions = registry.allOrgIds().filter((id) => {
+    const permissions = new Set(registry.allOrgIds().filter((id) => {
         const override = overrideMap.get(id);
         return override ? override === "allow" : baseline.has(id);
-    });
-    return { isOwner: false, isAdmin: false, permissions };
+    }));
+    // E2 (rev.2): manage_all supplements existing grants with org.manage; it never
+    // replaces membership/owner permissions and never implies org.delete/isAdmin.
+    return { isOwner: false, isAdmin: false, permissions: [...grantsManageAll(permissions)] };
 };
 
 const hasOrganizationPermission = async (accountId, organizationId, permission) => {
