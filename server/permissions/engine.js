@@ -82,16 +82,17 @@ const getOrganizationPermissions = async (accountId, organizationId) => {
 
     if (systemAdmin) return { isOwner: !!membership && membership.role === "owner", isAdmin: true, permissions: registry.allOrgIds() };
 
-    const grantsManageAll = (permissions) => {
-        if (manageAll && !permissions.has(Permission.ORG_MANAGE)) permissions.add(Permission.ORG_MANAGE);
+    const grantsManageAll = (permissions, deniedManage) => {
+        if (manageAll && !deniedManage && !permissions.has(Permission.ORG_MANAGE)) permissions.add(Permission.ORG_MANAGE);
         return permissions;
     };
 
     if (!membership) {
-        // view_all sees the organization but inherits no org.* operations from it.
-        if (viewAll) return { isOwner: false, isAdmin: false, viewOnly: true, permissions: [] };
-        // manage_all alone: structural administration of every organization.
-        if (manageAll) return { isOwner: false, isAdmin: false, permissions: [Permission.ORG_MANAGE] };
+        // view_all: visibility only; manage_all: org.manage. Both: visibility + org.manage, no other org.*.
+        if (viewAll || manageAll) {
+            const permissions = manageAll ? [Permission.ORG_MANAGE] : [];
+            return { isOwner: false, isAdmin: false, viewOnly: !manageAll, permissions };
+        }
         return { isOwner: false, isAdmin: false, permissions: [] };
     }
     if (membership.role === "owner") return { isOwner: true, isAdmin: false, permissions: registry.allOrgIds() };
@@ -106,9 +107,10 @@ const getOrganizationPermissions = async (accountId, organizationId) => {
         const override = overrideMap.get(id);
         return override ? override === "allow" : baseline.has(id);
     }));
-    // E2 (rev.2): manage_all supplements existing grants with org.manage; it never
-    // replaces membership/owner permissions and never implies org.delete/isAdmin.
-    return { isOwner: false, isAdmin: false, permissions: [...grantsManageAll(permissions)] };
+    // E2 (rev.3): manage_all supplements existing grants with org.manage, but an
+    // explicit per-organization deny on org.manage wins over the system-level grant.
+    const deniedManage = overrideMap.get(Permission.ORG_MANAGE) === "deny";
+    return { isOwner: false, isAdmin: false, permissions: [...grantsManageAll(permissions, deniedManage)] };
 };
 
 const hasOrganizationPermission = async (accountId, organizationId, permission) => {
