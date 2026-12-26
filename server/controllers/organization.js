@@ -216,8 +216,16 @@ module.exports.listMembers = async (accountId, organizationId) => {
     if (isNaN(orgId) || orgId <= 0) return { code: 400, message: "Invalid organization ID" };
     const membership = await OrganizationMember.findOne({ where: { organizationId: orgId, accountId, status: "active" } });
 
+    // D5: viewing the member list requires org.members.manage (owner/org-admin exempt);
+    // plain membership is no longer sufficient. Non-members with view_all get 404-style
+    // 403 as before (visibility without member enumeration).
     if (!membership) {
         return { code: 403, message: "You don't have access to this organization" };
+    }
+
+    const { isOwner, isAdmin, permissions: orgPermissions } = await getOrganizationPermissions(accountId, orgId);
+    if (!isOwner && !isAdmin && !orgPermissions.includes("org.members.manage")) {
+        return { code: 403, message: "Missing org.members.manage permission" };
     }
 
     const members = await OrganizationMember.findAll({ where: { organizationId: orgId } });
