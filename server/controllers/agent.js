@@ -32,7 +32,7 @@ module.exports.getAgent = async (id) => {
 module.exports.deleteAgent = async (id) => {
     const agent = await Agent.findByPk(id);
     if (!agent) return null;
-    await agent.destroy();
+    await Agent.destroy({ where: { id } });
     return agent;
 };
 
