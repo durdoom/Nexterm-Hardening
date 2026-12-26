@@ -70,14 +70,23 @@ const getOrganizationPermissions = async (accountId, organizationId) => {
     if (!accountId || Number.isNaN(orgId)) return { isOwner: false, isAdmin: false, permissions: [] };
 
     const system = await getSystemPermissions(accountId);
-    const systemAdmin = system.isAdmin || system.permissions.includes(Permission.ORGANIZATIONS_MANAGE_ALL);
+    const systemAdmin = system.isAdmin;
+    // E2: manage_all is structural administration (org.manage in every org), NOT org admin.
+    // view_all grants visibility of every organization without granting org.* operations.
+    const manageAll = !systemAdmin && system.permissions.includes(Permission.ORGANIZATIONS_MANAGE_ALL);
+    const viewAll = !systemAdmin && system.permissions.includes(Permission.ORGANIZATIONS_VIEW_ALL);
 
     const membership = await OrganizationMember.findOne({
         where: { organizationId: orgId, accountId, status: "active" },
     });
 
     if (systemAdmin) return { isOwner: !!membership && membership.role === "owner", isAdmin: true, permissions: registry.allOrgIds() };
-    if (!membership) return { isOwner: false, isAdmin: false, permissions: [] };
+    if (manageAll) return { isOwner: false, isAdmin: false, permissions: [Permission.ORG_MANAGE] };
+    if (!membership) {
+        // view_all sees the organization but inherits no org.* operations from it.
+        if (viewAll) return { isOwner: false, isAdmin: false, viewOnly: true, permissions: [] };
+        return { isOwner: false, isAdmin: false, permissions: [] };
+    }
     if (membership.role === "owner") return { isOwner: true, isAdmin: false, permissions: registry.allOrgIds() };
 
     const overrides = await OrganizationMemberPermission.findAll({

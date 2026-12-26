@@ -31,8 +31,15 @@ exports.hasOrganizationAccess = async (accountId, organizationId) => {
     if (!organizationId) return false;
 
     const membership = await OrganizationMember.findOne({ where: { accountId, organizationId, status: "active" } });
+    if (membership) return true;
 
-    return !!membership;
+    // E2: organizations.view_all / manage_all grant read-visibility of every organization.
+    // Operation-level checks still use hasOrganizationPermission, which reflects effective perms.
+    const { getSystemPermissions } = require("../permissions/engine");
+    const { Permission } = require("../permissions/registry");
+    const system = await getSystemPermissions(accountId);
+    return system.isAdmin || system.permissions.includes(Permission.ORGANIZATIONS_VIEW_ALL)
+        || system.permissions.includes(Permission.ORGANIZATIONS_MANAGE_ALL);
 };
 
 exports.hasOrganizationPermission = async (accountId, organizationId, permission) => {

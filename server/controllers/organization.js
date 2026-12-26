@@ -72,7 +72,12 @@ module.exports.getOrganization = async (accountId, organizationId) => {
     const membership = await OrganizationMember.findOne({ where: { organizationId: orgId, accountId, status: "active" } });
 
     if (!membership) {
-        return { code: 403, message: "You don't have access to this organization" };
+        // E2: view_all/manage_all may inspect (read) organizations they are not a member of.
+        const { getSystemPermissions } = require("../permissions/engine");
+        const system = await getSystemPermissions(accountId);
+        const canSee = system.isAdmin || system.permissions.includes(Permission.ORGANIZATIONS_VIEW_ALL)
+            || system.permissions.includes(Permission.ORGANIZATIONS_MANAGE_ALL);
+        if (!canSee) return { code: 403, message: "You don't have access to this organization" };
     }
 
     return await Organization.findByPk(orgId);
@@ -83,7 +88,15 @@ module.exports.listOrganizations = async (accountId) => {
 
     const organizationIds = memberships.map(m => m.organizationId);
 
-    const organizations = await Organization.findAll({ where: { id: { [Op.in]: organizationIds } } });
+    // E2: organizations.view_all extends visibility to every organization (read-only listing).
+    const { getSystemPermissions } = require("../permissions/engine");
+    const system = await getSystemPermissions(accountId);
+    const seeAll = system.isAdmin || system.permissions.includes(Permission.ORGANIZATIONS_VIEW_ALL)
+        || system.permissions.includes(Permission.ORGANIZATIONS_MANAGE_ALL);
+
+    const organizations = seeAll
+        ? await Organization.findAll()
+        : await Organization.findAll({ where: { id: { [Op.in]: organizationIds } } });
 
     return Promise.all(organizations.map(async (org) => {
         const { isOwner, isAdmin, permissions } = await getOrganizationPermissions(accountId, org.id);

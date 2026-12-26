@@ -5,6 +5,7 @@ export const Permission = Object.freeze({
     PERMISSIONS_MANAGE: "permissions.manage",
     ORGANIZATIONS_CREATE: "organizations.create",
     ORGANIZATIONS_MANAGE_ALL: "organizations.manage_all",
+    ORGANIZATIONS_VIEW_ALL: "organizations.view_all",
     AUDIT_VIEW: "audit.view",
     SETTINGS_AUTH_PROVIDERS: "settings.auth_providers",
     SETTINGS_SOURCES: "settings.sources",

@@ -12,6 +12,7 @@ const Permission = Object.freeze({
     PERMISSIONS_MANAGE: "permissions.manage",
     ORGANIZATIONS_CREATE: "organizations.create",
     ORGANIZATIONS_MANAGE_ALL: "organizations.manage_all",
+    ORGANIZATIONS_VIEW_ALL: "organizations.view_all",
     AUDIT_VIEW: "audit.view",
     SETTINGS_AUTH_PROVIDERS: "settings.auth_providers",
     SETTINGS_SOURCES: "settings.sources",
@@ -72,7 +73,8 @@ const PERMISSIONS = [
     { id: P.PERMISSIONS_MANAGE, scopes: [SYSTEM], category: "permissions", label: "Manage Roles & Permissions", description: "Create roles and assign permissions to users.", dangerous: true },
 
     { id: P.ORGANIZATIONS_CREATE, scopes: [SYSTEM], category: "organizations", label: "Create Organizations", description: "Create new organizations.", default: true },
-    { id: P.ORGANIZATIONS_MANAGE_ALL, scopes: [SYSTEM], category: "organizations", label: "Manage All Organizations", description: "Administer every organization regardless of membership.", dangerous: true },
+    { id: P.ORGANIZATIONS_MANAGE_ALL, scopes: [SYSTEM], category: "organizations", label: "Manage All Organizations", description: "Administer the structure and settings of every organization (org.manage only) regardless of membership.", dangerous: true },
+    { id: P.ORGANIZATIONS_VIEW_ALL, scopes: [SYSTEM], category: "organizations", label: "View All Organizations", description: "See all organizations and their resources; operations still require the corresponding effective permissions." },
 
     { id: P.AUDIT_VIEW, scopes: [SYSTEM], category: "auditing", label: "Show Audit Log", description: "Access the audit log page and review activity history.", default: true },
 

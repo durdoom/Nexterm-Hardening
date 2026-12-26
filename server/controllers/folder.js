@@ -442,7 +442,17 @@ module.exports.listFolders = async (accountId) => {
     });
 
     const memberships = await OrganizationMember.findAll({ where: { accountId, status: "active" } });
-    const organizationIds = memberships.map(m => m.organizationId);
+    let organizationIds = memberships.map(m => m.organizationId);
+
+    // E2: organizations.view_all sees every organization's folders (visibility only;
+    // operations still require effective permissions via validateFolderAccess).
+    const { getSystemPermissions } = require("../permissions/engine");
+    const system = await getSystemPermissions(accountId);
+    if (system.isAdmin || system.permissions.includes(Permission.ORGANIZATIONS_VIEW_ALL)
+        || system.permissions.includes(Permission.ORGANIZATIONS_MANAGE_ALL)) {
+        const allOrgs = await Organization.findAll({ attributes: ["id"] });
+        organizationIds = allOrgs.map(o => o.id);
+    }
 
     let organizationFolders = [];
     if (organizationIds.length > 0) {

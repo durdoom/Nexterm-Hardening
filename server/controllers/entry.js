@@ -1,4 +1,5 @@
 const Entry = require("../models/Entry");
+const Organization = require("../models/Organization");
 const EntryIdentity = require("../models/EntryIdentity");
 const Folder = require("../models/Folder");
 const EntryTag = require("../models/EntryTag");
@@ -359,7 +360,17 @@ module.exports.getEntry = async (accountId, entryId) => {
 module.exports.listEntries = async (accountId) => {
     const folders = await listFolders(accountId, true);
     const memberships = await OrganizationMember.findAll({ where: { accountId, status: "active" } });
-    const organizationIds = memberships.map(m => m.organizationId);
+    let organizationIds = memberships.map(m => m.organizationId);
+
+    // E2: organizations.view_all sees every organization's entries (visibility only;
+    // grant-gate below and per-entry permission checks remain authoritative).
+    const { getSystemPermissions } = require("../permissions/engine");
+    const system = await getSystemPermissions(accountId);
+    if (system.isAdmin || system.permissions.includes(Permission.ORGANIZATIONS_VIEW_ALL)
+        || system.permissions.includes(Permission.ORGANIZATIONS_MANAGE_ALL)) {
+        const allOrgs = await Organization.findAll({ attributes: ["id"] });
+        organizationIds = allOrgs.map(o => o.id);
+    }
 
     const folderIds = [];
     const flattenFolders = (folders) => {
