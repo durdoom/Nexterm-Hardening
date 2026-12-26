@@ -1,0 +1,190 @@
+@use "@/common/styles/colors"
+@use "@/common/components/SettingsDialog/page" as settings-page
+@use "@/common/styles/breakpoints"
+
+.agents-page
+  display: flex
+  flex-direction: column
+  gap: 2rem
+
+  .token-banner
+    background-color: colors.$lighter-background
+    border: 1px solid colors.$dark-gray
+    border-radius: 0.75rem
+    padding: 1rem 1.25rem
+    position: relative
+
+    .close-btn
+      position: absolute
+      top: 0.75rem
+      right: 0.75rem
+
+    .token-label
+      margin: 0 0 0.25rem 0
+      font-size: 0.875rem
+      color: colors.$white
+
+    .token-hint
+      margin: 0 0 0.75rem 0
+      font-size: 0.8rem
+      color: colors.$subtext
+
+      code
+        background-color: colors.$dark-gray
+        padding: 0.1rem 0.325rem
+        border-radius: 0.25rem
+        font-size: 0.75rem
+
+    .token-value
+      display: flex
+      align-items: center
+      gap: 0.5rem
+
+      code
+        flex: 1
+        font-size: 1.1rem
+        letter-spacing: 0.15em
+        color: colors.$white
+        font-family: monospace
+        word-break: break-all
+        background-color: colors.$dark-gray
+        padding: 0.375rem 0.625rem
+        border-radius: 0.375rem
+        min-width: 0
+
+    .token-expiry
+      margin: 0.5rem 0 0 0
+      font-size: 0.75rem
+      color: colors.$subtext
+
+  .agents-section
+    h2
+      margin: 0
+      color: colors.$white
+
+    p
+      color: colors.$subtext
+
+    .section-header
+      display: flex
+      justify-content: space-between
+      align-items: flex-start
+      margin-bottom: 1.5rem
+
+      @media (max-width: breakpoints.$mobile)
+        flex-direction: column
+        gap: 0.75rem
+
+      .header-content
+        h2
+          font-size: 1.3rem
+          margin-bottom: 0.5rem
+          font-weight: 600
+
+        p
+          font-size: 0.9rem
+
+    .agents-grid
+      display: grid
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr))
+      gap: 0.75rem
+
+      @media (max-width: breakpoints.$mobile)
+        grid-template-columns: 1fr
+
+      .engine-card
+        background-color: colors.$lighter-background
+        border: 1px solid colors.$dark-gray
+        border-radius: 0.75rem
+        padding: 1.25rem
+        display: flex
+        justify-content: space-between
+        align-items: flex-start
+
+        &:hover
+          border-color: colors.$gray
+
+        &.status-revoked
+          opacity: 0.6
+
+        .engine-info
+          display: flex
+          align-items: flex-start
+          gap: 1rem
+          flex: 1
+          min-width: 0
+
+          .engine-icon
+            width: 2rem
+            height: 2rem
+            color: colors.$primary
+            margin-top: 0.125rem
+            flex-shrink: 0
+
+          .engine-details
+            min-width: 0
+            flex: 1
+
+            .engine-name-row
+              display: flex
+              align-items: center
+              gap: 0.5rem
+              flex-wrap: wrap
+
+              h3
+                margin: 0
+                color: colors.$white
+                font-size: 0.95rem
+                font-weight: 600
+                word-break: break-word
+
+            .engine-meta
+              display: flex
+              flex-direction: column
+              gap: 0.25rem
+              margin-top: 0.5rem
+
+              .meta-item
+                display: flex
+                align-items: center
+                gap: 0.375rem
+                color: colors.$subtext
+                font-size: 0.8rem
+
+                svg
+                  width: 0.875rem
+                  height: 0.875rem
+                  flex-shrink: 0
+
+        .engine-actions
+          display: flex
+          gap: 0.375rem
+          flex-shrink: 0
+
+      > .empty-state
+        grid-column: 1 / -1
+
+      .engine-status
+        padding: 0.2rem 0.5rem
+        border-radius: 0.5rem
+        font-size: 0.7rem
+        font-weight: 600
+        display: inline-flex
+        align-items: center
+        gap: 0.3rem
+
+        .status-dot
+          width: 0.5rem
+          height: 0.5rem
+
+        &.status-pending
+          background-color: colors.$gray
+          color: colors.$subtext
+
+        &.status-enrolled
+          background-color: colors.$success-opacity
+          color: colors.$success
+
+        &.status-revoked
+          background-color: colors.$error-opacity
+          color: colors.$error

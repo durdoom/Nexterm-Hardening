@@ -1,4 +1,4 @@
-import { mdiLanConnect, mdiServerOutline, mdiCodeBraces, mdiChartBoxOutline, mdiShieldCheckOutline, mdiAccountCircleOutline, mdiAccountGroup, mdiClockStarFourPointsOutline, mdiShieldAccountOutline, mdiDomain, mdiCreationOutline, mdiKeyVariant, mdiConsole, mdiKeyboardOutline, mdiCloudDownloadOutline, mdiChartLine, mdiHarddisk, mdiFolderOutline, mdiEngine, mdiPalette, mdiShieldKeyOutline, mdiCertificateOutline } from "@mdi/js";
+import { mdiLanConnect, mdiServerOutline, mdiCodeBraces, mdiChartBoxOutline, mdiShieldCheckOutline, mdiAccountCircleOutline, mdiAccountGroup, mdiClockStarFourPointsOutline, mdiShieldAccountOutline, mdiDomain, mdiCreationOutline, mdiKeyVariant, mdiConsole, mdiKeyboardOutline, mdiCloudDownloadOutline, mdiChartLine, mdiHarddisk, mdiFolderOutline, mdiEngine, mdiPalette, mdiShieldKeyOutline, mdiCertificateOutline, mdiCellphoneArrowDown } from "@mdi/js";
 import { lazy } from "react";
 import { Permission } from "@/common/utils/permissions.js";
 
@@ -19,6 +19,7 @@ const Monitoring = lazy(() => import("@/pages/Settings/pages/Monitoring"));
 const Backup = lazy(() => import("@/pages/Settings/pages/Backup"));
 const AI = lazy(() => import("@/pages/Settings/pages/AI"));
 const Engines = lazy(() => import("@/pages/Settings/pages/Engines"));
+const Agents = lazy(() => import("@/pages/Settings/pages/Agents"));
 const Permissions = lazy(() => import("@/pages/Settings/pages/Permissions"));
 
 export const getSidebarNavigation = t => [
@@ -48,6 +49,7 @@ export const getSettingsAdminPages = t => [
     { title: t("settings.pages.sources"), key: "sources", icon: mdiCloudDownloadOutline, permission: Permission.SETTINGS_SOURCES, content: <Sources /> },
     { title: t("settings.pages.monitoring"), key: "monitoring", icon: mdiChartLine, permission: Permission.SETTINGS_MONITORING, content: <Monitoring /> },
     { title: t("settings.pages.engines"), key: "engines", icon: mdiEngine, permission: Permission.SETTINGS_ENGINES, content: <Engines /> },
+    { title: t("settings.pages.agents"), key: "agents", icon: mdiCellphoneArrowDown, permission: Permission.SETTINGS_ENGINES, content: <Agents /> },
     { title: t("settings.pages.backup"), key: "backup", icon: mdiHarddisk, permission: Permission.SETTINGS_BACKUP, content: <Backup /> },
     { title: t("settings.pages.ai"), key: "ai", icon: mdiCreationOutline, permission: Permission.SETTINGS_AI, content: <AI /> },
 ];
