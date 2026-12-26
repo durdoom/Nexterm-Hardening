@@ -11,7 +11,7 @@ const { Permission } = require("../permissions/registry");
 
 const app = Router();
 
-app.get("/list", route({
+app.get("/list", requirePermission(Permission.USERS_VIEW), route({
     summary: "List all users",
     description: "Retrieves a paginated list of all user accounts in the system including their permission groups. Supports search by username, first name, or last name.",
     query: Joi.object({
