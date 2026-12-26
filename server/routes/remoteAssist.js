@@ -3,6 +3,7 @@ const { Router } = require("express");
 const { authenticate } = require("../middlewares/auth");
 const Entry = require("../models/Entry");
 const remoteAssist = require("../lib/remoteAssist");
+const { ASSIST_TICKET_TTL_MS } = remoteAssist;
 const { validateEntryAccess } = require("../controllers/entry");
 const { issueTicket } = require("../utils/oneTimeTicket");
 const logger = require("../utils/logger");
@@ -30,6 +31,8 @@ app.post("/request", async (req, res) => {
 });
 
 // E3/F3: scoped one-time WebSocket ticket for an ACTIVE assist (no long-lived sessionToken in URL).
+// NOTE: the ticket travels as a query param. Nexterm itself never logs req URLs (no access log),
+// but a fronting reverse proxy MUST scrub query strings ($args) for /api/ws/* to avoid ticket leakage.
 app.post("/:assistId/ws-ticket", async (req, res) => {
     const a = remoteAssist.getState(req.params.assistId);
     if (!a || a.requesterId !== req.user.id) return res.status(404).json({ message: "Not found" });
@@ -46,8 +49,9 @@ app.post("/:assistId/ws-ticket", async (req, res) => {
             entryId: a.entryId,
             sessionId: targetSessionId,
             data: { assistId: a.assistId, role: "assist-viewer" },
+            ttlMs: ASSIST_TICKET_TTL_MS,
         });
-        res.json({ ticket, expiresIn: 120, path: "/api/ws/term" });
+        res.json({ ticket, expiresIn: ASSIST_TICKET_TTL_MS / 1000, path: "/api/ws/term" });
     } catch (err) {
         res.status(429).json({ message: err.message });
     }

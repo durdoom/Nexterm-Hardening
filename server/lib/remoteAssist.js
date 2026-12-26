@@ -45,10 +45,11 @@ const ensureTimer = () => {
 // (folder.accountId / entry.accountId via getEntryScope). Group grants do NOT designate a person.
 const resolveAssistOwner = async (entry, requesterId) => {
     const EntryShare = require("../models/EntryShare");
-    const shares = await EntryShare.findAll({ where: { entryId: entry.id, subjectType: "account" }, order: [["createdAt", "ASC"]], raw: true });
-    // Explicit account grant not pointing at the requester designates the consent owner.
-    const target = shares.find(sh => sh.subjectId !== requesterId);
-    if (target) return target.subjectId;
+    const shares = await EntryShare.findAll({ where: { entryId: entry.id, subjectType: "account" }, raw: true });
+    // Candidates must be unambiguous: exactly one account grant distinct from the requester.
+    const candidates = [...new Set(shares.map(sh => sh.subjectId).filter(id => id !== requesterId))];
+    if (candidates.length > 1) return { ambiguous: true };
+    if (candidates.length === 1) return candidates[0];
     const { getEntryScope } = require("../utils/resourceValidation");
     const { accountId } = await getEntryScope(entry);
     return accountId || null;
@@ -57,7 +58,9 @@ const resolveAssistOwner = async (entry, requesterId) => {
 const requestAssist = async ({ requesterId, entry, organizationId, reason, ipAddress, userAgent }) => {
     ensureTimer();
     const assistId = crypto.randomBytes(12).toString("base64url");
-    const ownerId = await resolveAssistOwner(entry, requesterId);
+    const resolved = await resolveAssistOwner(entry, requesterId);
+    if (resolved && resolved.ambiguous) return { code: 409, message: "Multiple account grants on this entry; assist target is ambiguous" };
+    const ownerId = resolved;
     if (!ownerId || ownerId === requesterId) return { code: 422, message: "No assist target user resolvable for this entry" };
     const state = {
         assistId, requesterId, ownerId, entryId: entry.id,

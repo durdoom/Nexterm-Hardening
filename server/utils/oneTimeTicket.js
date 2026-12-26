@@ -19,8 +19,9 @@ const prune = () => {
     }
 };
 
-const issueTicket = ({ accountId, sessionDbId, path, entryId, sessionId, joinSessionId, shareId, data }) => {
+const issueTicket = ({ accountId, sessionDbId, path, entryId, sessionId, joinSessionId, shareId, data, ttlMs }) => {
     prune();
+    const lifeMs = Number.isFinite(ttlMs) && ttlMs > 0 && ttlMs <= 10 * 60 * 1000 ? ttlMs : TICKET_TTL_MS;
     if (tickets.size >= MAX_TOTAL_TICKETS) throw new Error("Ticket rate limit exceeded");
 
     let accountCount = 0;
@@ -31,7 +32,7 @@ const issueTicket = ({ accountId, sessionDbId, path, entryId, sessionId, joinSes
     tickets.set(ticket, {
         accountId, sessionDbId: sessionDbId || null, path, entryId: entryId || null, sessionId: sessionId || null,
         joinSessionId: joinSessionId || null, shareId: shareId || null, data: data || null,
-        expiresAt: Date.now() + TICKET_TTL_MS, used: false,
+        expiresAt: Date.now() + lifeMs, used: false,
     });
     return ticket;
 };
