@@ -21,6 +21,16 @@ module.exports = db.define("permission_groups", {
         allowNull: false,
         defaultValue: false,
     },
+    isManagedRole: {
+        type: Sequelize.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+    },
+    roleSortOrder: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+    },
     sortOrder: {
         type: Sequelize.INTEGER,
         allowNull: false,

@@ -20,6 +20,7 @@ module.exports = (app) => {
 
     app.use("/api/users", authenticate, requirePermission(Permission.USERS_VIEW), require("./users"));
     app.use("/api/permissions", authenticate, requirePermission(Permission.PERMISSIONS_MANAGE), require("./permissions"));
+    app.use("/api/roles", authenticate, requirePermission(Permission.PERMISSIONS_MANAGE), require("./roles"));
     app.use("/api/sources", authenticate, requirePermission(Permission.SETTINGS_SOURCES), require("./source"));
     app.use("/api/ai", authenticate, require("./ai"));
     app.use("/api/sessions", authenticate, require("./session"));
