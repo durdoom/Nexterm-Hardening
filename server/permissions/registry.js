@@ -72,11 +72,11 @@ const PERMISSIONS = [
 
     { id: P.PERMISSIONS_MANAGE, scopes: [SYSTEM], category: "permissions", label: "Manage Roles & Permissions", description: "Create roles and assign permissions to users.", dangerous: true },
 
-    { id: P.ORGANIZATIONS_CREATE, scopes: [SYSTEM], category: "organizations", label: "Create Organizations", description: "Create new organizations.", default: true },
+    { id: P.ORGANIZATIONS_CREATE, scopes: [SYSTEM], category: "organizations", label: "Create Organizations", description: "Create new organizations." },
     { id: P.ORGANIZATIONS_MANAGE_ALL, scopes: [SYSTEM], category: "organizations", label: "Manage All Organizations", description: "Administer the structure and settings of every organization (org.manage only) regardless of membership.", dangerous: true },
     { id: P.ORGANIZATIONS_VIEW_ALL, scopes: [SYSTEM], category: "organizations", label: "View All Organizations", description: "See all organizations and their resources; operations still require the corresponding effective permissions." },
 
-    { id: P.AUDIT_VIEW, scopes: [SYSTEM], category: "auditing", label: "Show Audit Log", description: "Access the audit log page and review activity history.", default: true },
+    { id: P.AUDIT_VIEW, scopes: [SYSTEM], category: "auditing", label: "Show Audit Log", description: "Access the audit log page and review activity history." },
 
     { id: P.SETTINGS_AUTH_PROVIDERS, scopes: [SYSTEM], category: "settings", label: "Authentication Providers", description: "Configure OIDC and LDAP identity providers." },
     { id: P.SETTINGS_SOURCES, scopes: [SYSTEM], category: "settings", label: "App Sources", description: "Manage application sources." },
@@ -85,25 +85,25 @@ const PERMISSIONS = [
     { id: P.SETTINGS_BACKUP, scopes: [SYSTEM], category: "settings", label: "Backups", description: "Create, restore, export and import backups.", dangerous: true },
     { id: P.SETTINGS_AI, scopes: [SYSTEM], category: "settings", label: "AI Settings", description: "Configure the AI assistant integration." },
 
-    { id: P.RESOURCES_MANAGE, scopes: BOTH, category: "resources", default: true, label: "Manage Resources", description: "Create, edit and delete servers and folders." },
-    { id: P.IDENTITIES_MANAGE, scopes: BOTH, category: "resources", default: true, label: "Manage Identities", description: "Create, edit and delete identities." },
-    { id: P.SNIPPETS_MANAGE, scopes: BOTH, category: "resources", default: true, label: "Manage Snippets", description: "Create, edit and delete command snippets." },
-    { id: P.SCRIPTS_MANAGE, scopes: BOTH, category: "resources", default: true, label: "Manage Scripts", description: "Create, edit and delete scripts." },
-    { id: P.SCRIPTS_EXECUTE, scopes: BOTH, category: "resources", default: true, label: "Execute Scripts", description: "Run scripts against servers." },
+    { id: P.RESOURCES_MANAGE, scopes: BOTH, category: "resources", label: "Manage Resources", description: "Create, edit and delete servers and folders." },
+    { id: P.IDENTITIES_MANAGE, scopes: BOTH, category: "resources", label: "Manage Identities", description: "Create, edit and delete identities." },
+    { id: P.SNIPPETS_MANAGE, scopes: BOTH, category: "resources", label: "Manage Snippets", description: "Create, edit and delete command snippets." },
+    { id: P.SCRIPTS_MANAGE, scopes: BOTH, category: "resources", label: "Manage Scripts", description: "Create, edit and delete scripts." },
+    { id: P.SCRIPTS_EXECUTE, scopes: BOTH, category: "resources", label: "Execute Scripts", description: "Run scripts against servers." },
 
     { id: P.CONNECT_SSH, scopes: BOTH, category: "connections", default: true, label: "Connect via SSH / Telnet", description: "Open terminal sessions to servers." },
     { id: P.CONNECT_RDP, scopes: BOTH, category: "connections", default: true, label: "Connect via RDP", description: "Open remote desktop sessions to servers." },
-    { id: P.CONNECT_VNC, scopes: BOTH, category: "connections", default: true, label: "Connect via VNC", description: "Open VNC sessions to servers." },
-    { id: P.CONNECT_MOONLIGHT, scopes: BOTH, category: "connections", default: true, label: "Connect via Moonlight", description: "Open Moonlight sessions to servers." },
-    { id: P.CONNECT_RUSTDESK, scopes: BOTH, category: "connections", default: true, label: "Connect via RustDesk", description: "Open RustDesk sessions to servers." },
-    { id: P.CONNECT_WEB, scopes: BOTH, category: "connections", default: true, label: "Open Browser", description: "Open an isolated browser that reaches the web through a server." },
-    { id: P.CONNECT_PROXMOX, scopes: BOTH, category: "connections", default: true, label: "Connect to Proxmox", description: "Open Proxmox VM, container and shell sessions." },
-    { id: P.CONNECT_TUNNEL, scopes: BOTH, category: "connections", default: true, label: "Port Forwarding", description: "Create SSH tunnels and port forwards to servers." },
+    { id: P.CONNECT_VNC, scopes: BOTH, category: "connections", label: "Connect via VNC", description: "Open VNC sessions to servers." },
+    { id: P.CONNECT_MOONLIGHT, scopes: BOTH, category: "connections", label: "Connect via Moonlight", description: "Open Moonlight sessions to servers." },
+    { id: P.CONNECT_RUSTDESK, scopes: BOTH, category: "connections", label: "Connect via RustDesk", description: "Open RustDesk sessions to servers." },
+    { id: P.CONNECT_WEB, scopes: BOTH, category: "connections", label: "Open Browser", description: "Open an isolated browser that reaches the web through a server." },
+    { id: P.CONNECT_PROXMOX, scopes: BOTH, category: "connections", label: "Connect to Proxmox", description: "Open Proxmox VM, container and shell sessions." },
+    { id: P.CONNECT_TUNNEL, scopes: BOTH, category: "connections", label: "Port Forwarding", description: "Create SSH tunnels and port forwards to servers." },
 
     { id: P.FILES_VIEW, scopes: BOTH, category: "files", default: true, label: "Browse Files", description: "Open the file manager and browse files over SFTP." },
-    { id: P.FILES_UPLOAD, scopes: BOTH, category: "files", default: true, label: "Upload Files", description: "Upload files to servers." },
-    { id: P.FILES_DOWNLOAD, scopes: BOTH, category: "files", default: true, label: "Download Files", description: "Download files and folders from servers." },
-    { id: P.FILES_MODIFY, scopes: BOTH, category: "files", default: true, label: "Modify Files", description: "Create, rename, move, delete and change permissions of files.", dangerous: true },
+    { id: P.FILES_UPLOAD, scopes: BOTH, category: "files", label: "Upload Files", description: "Upload files to servers." },
+    { id: P.FILES_DOWNLOAD, scopes: BOTH, category: "files", label: "Download Files", description: "Download files and folders from servers." },
+    { id: P.FILES_MODIFY, scopes: BOTH, category: "files", label: "Modify Files", description: "Create, rename, move, delete and change permissions of files.", dangerous: true },
 
     { id: P.ORG_MANAGE, scopes: [ORGANIZATION], category: "general", label: "Manage Organization", description: "Edit the organization name, description and settings." },
     { id: P.ORG_DELETE, scopes: [ORGANIZATION], category: "general", label: "Delete Organization", description: "Permanently delete this organization.", dangerous: true },
