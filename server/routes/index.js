@@ -38,6 +38,8 @@ module.exports = (app) => {
     app.use("/api/backup/export", require("./backupExport"));
     app.use("/api/backup", authenticate, requirePermission(Permission.SETTINGS_BACKUP), require("./backup"));
     app.use("/api/engines", authenticate, requirePermission(Permission.SETTINGS_ENGINES), require("./engine"));
+    app.use("/api/agents", authenticate, requirePermission(Permission.SETTINGS_ENGINES), require("./agent"));
+    app.use("/api/agent", require("./agentEnroll"));
 
     app.use("/api/scripts", authenticate, require("./scripts"));
     app.use("/api/themes", authenticate, require("./theme"));
