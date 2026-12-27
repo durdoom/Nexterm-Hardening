@@ -57,6 +57,16 @@ export const Servers = () => {
     const [connectionReasonDialogOpen, setConnectionReasonDialogOpen] = useState(false);
     const [directConnectDialogOpen, setDirectConnectDialogOpen] = useState(false);
     const [assistDialogOpen, setAssistDialogOpen] = useState(false);
+
+    // D-2: restore a pending/active assist request after reload or re-login.
+    // The AssistStatus dialog is lazily mounted only when open, so without this
+    // auto-open the stored request id would never be re-verified server-side.
+    useEffect(() => {
+        try {
+            const hasStored = Object.keys(localStorage).some((k) => k.startsWith("nexterm.assistRequest.") && localStorage.getItem(k));
+            if (hasStored) setAssistDialogOpen(true);
+        } catch { /* localStorage unavailable */ }
+    }, []);
     const [assistRequestEntry, setAssistRequestEntry] = useState(null);
     const [directConnectServer, setDirectConnectServer] = useState(null);
     const [directConnectPlacement, setDirectConnectPlacement] = useState(null);
