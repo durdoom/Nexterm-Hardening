@@ -2617,5 +2617,20 @@
     "versionUnavailable": "The server version could not be determined, so direct downloads are unavailable. You can still browse the releases on GitHub.",
     "sourceHint": "Downloads are served from the GitHub releases.",
     "allReleases": "All releases"
+  },
+  "assist": {
+    "consent": {
+      "title": "Remote assistance requests",
+      "entry": "Entry: {{entry}}",
+      "sessionOption": "Session {{id}} ({{type}})",
+      "noLiveSession": "No matching live session - approve is unavailable",
+      "approve": "Approve",
+      "deny": "Deny",
+      "errorNoSession": "Select a live session to grant assistance",
+      "errorDecision": "Failed to submit decision",
+      "errorRevoke": "Failed to revoke assistance",
+      "requester": "User #{{id}} requests assistance",
+      "expiresAt": "Expires: {{time}}"
+    }
   }
 }
