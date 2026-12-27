@@ -35,8 +35,8 @@ const SELF_ASSIGN_FORBIDDEN = { code: 403, message: "Self-assignment of roles is
 const RBAC_ROLE_FORBIDDEN = { code: 403, message: "Only administrators can assign the RBAC Administrator role" };
 const NOT_ROLE_MANAGER = { code: 403, message: "Only the RBAC Administrator or an administrator can assign roles" };
 
-const roleAllowsBeyondCaller = (caller, role) =>
-    !caller?.isAdmin && !RBAC_DELEGATABLE_CODES.has(role.roleCode);
+const roleAllowsBeyondCaller = (isAdmin, role) =>
+    !isAdmin && !RBAC_DELEGATABLE_CODES.has(role.roleCode);
 
 const listManagedRoles = async () => {
     const roles = await PermissionGroup.findAll({
@@ -71,8 +71,8 @@ const getRoleCodes = async (accountId) => {
 };
 
 // mirror of the beyond-caller ceiling for the non-exception path
-const groupGrantsBeyondCaller = async (caller, groupId) => {
-    if (caller?.isAdmin) return false;
+const groupGrantsBeyondCaller = async (isAdmin, caller, groupId) => {
+    if (isAdmin) return false;
     const rows = await GroupPermission.findAll({ where: { groupId, value: "allow" } });
     return rows.some((row) => !caller?.permissions?.includes(row.permission));
 };
@@ -124,8 +124,9 @@ const assignPrimaryRole = async ({ caller, targetAccountId, roleId, ipAddress, u
     // narrow v1.5 exception: RBAC admin -> third party, delegatable codes only;
     // otherwise the beyond-caller ceiling applies unchanged (isAdmin exempt,
     // resolved structurally above rather than from the request flag)
-    const isAdminCeilingExempt = isAdmin || !!caller.isAdmin;
-    if (!isAdminCeilingExempt && roleAllowsBeyondCaller(caller, role) && (await groupGrantsBeyondCaller(caller, roleId)))
+    // R1-fix3: only the structurally resolved isAdmin governs the ceiling;
+    // a request-supplied isAdmin flag never exempts the caller
+    if (roleAllowsBeyondCaller(isAdmin, role) && (await groupGrantsBeyondCaller(isAdmin, caller, roleId)))
         return { code: 403, message: "You can only grant permissions that you hold yourself" };
 
     const auditRows = [];

@@ -36,11 +36,13 @@ const ADMIN_GROUP_FORBIDDEN = { code: 403, message: "Only administrators can man
 const MANAGED_ROLE_FORBIDDEN = { code: 403, message: "Only administrators can modify a managed role" };
 
 const isManagedRole = (group) => !!group?.isManagedRole;
+// R1-fix3: purely structural - a request-supplied isAdmin flag is never trusted;
+// admin status is resolved exclusively from admin-group membership
 const callerIsAdmin = async (caller) => {
-    if (caller?.isAdmin) return true;
     if (!caller?.id) return false;
     const adminGroupIds = await getAdminGroupIds();
-    return (await GroupMember.count({ where: { accountId: caller.id, groupId: { [Op.in]: adminGroupIds } } })) > 0;
+    return adminGroupIds.length > 0 &&
+        (await GroupMember.count({ where: { accountId: caller.id, groupId: { [Op.in]: adminGroupIds } } })) > 0;
 };
 // R1-fix (2): guard legacy group-management paths against uncontrolled managed-role operations
 const managedRoleGuard = async (groupId, caller) => {
