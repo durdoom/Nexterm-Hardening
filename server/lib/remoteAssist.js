@@ -5,13 +5,53 @@ const crypto = require("crypto");
 const logger = require("../utils/logger");
 const { createAuditLog } = require("../controllers/audit");
 
-const CONSENT_TTL_MS = 120 * 1000;
+const CONSENT_TTL_MS = parseInt(process.env.ASSIST_CONSENT_TTL_MS || "120000", 10);
 const ASSIST_TICKET_TTL_MS = 120 * 1000;
 const MAX_SESSION_MS = 2 * 60 * 60 * 1000;
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
 const assists = new Map(); // assistId -> state
+
+// D-3: live assist-viewer WebSockets per assistId. Registered at WS authentication,
+// removed on close/error. Used to terminate established viewers on revoke/expire.
+const assistSockets = new Map(); // assistId -> Set<ws>
+
+const registerAssistSocket = (assistId, ws) => {
+    if (!assistSockets.has(assistId)) assistSockets.set(assistId, new Set());
+    assistSockets.get(assistId).add(ws);
+    // D-3 race: a revoke that ran before registration still terminates this socket:
+    // re-check the assist state now that we are tracked; if it is no longer active,
+    // close immediately so no target-stream data ever reaches the requester.
+    const a = assists.get(assistId);
+    if (!a || a.status !== "active") {
+        try { ws.close(4017, "Assist session is not active"); } catch {}
+        return false;
+    }
+    return true;
+};
+
+const unregisterAssistSocket = (assistId, ws) => {
+    const set = assistSockets.get(assistId);
+    if (!set) return;
+    set.delete(ws);
+    if (!set.size) assistSockets.delete(assistId);
+};
+
+// D-3: close every established viewer WS bound to assistId. Never touches the
+// owner terminal session or any other assistance record.
+const closeAssistSockets = (assistId, code = 4017, reason = "Assist session ended by owner") => {
+    const set = assistSockets.get(assistId);
+    if (!set) return 0;
+    let closed = 0;
+    for (const ws of set) {
+        try { if (ws.readyState <= 1) { ws.close(code, reason); closed++; } } catch {}
+    }
+    assistSockets.delete(assistId);
+    return closed;
+};
+
 let cleanupTimer = null;
+
 
 const prune = () => {
     const now = Date.now();
@@ -28,6 +68,7 @@ const prune = () => {
             if (idle > IDLE_TIMEOUT_MS || now - a.startedAt > MAX_SESSION_MS) {
                 a.status = now - a.startedAt > MAX_SESSION_MS ? "max_duration" : "idle_timeout";
                 a.closedAt = now;
+                closeAssistSockets(id, 4017, `Assist session ${a.status}`);
                 createAuditLog({ accountId: a.requesterId, organizationId: a.organizationId,
                     action: "assist.end", resource: "entry", resourceId: a.entryId,
                     details: { assistId: id, reason: a.status } }).catch(() => {});
@@ -84,6 +125,9 @@ const revokeAssist = async ({ assistId, ownerId }) => {
     if (a.status !== "active") return { code: 409, message: `Request is ${a.status}` };
     a.status = "ended";
     a.decidedAt = Date.now();
+    // D-3: terminate established viewer WebSockets immediately; new tickets are
+    // already rejected by the status check. Owner session stays untouched.
+    closeAssistSockets(assistId);
     await createAuditLog({
         accountId: ownerId, organizationId: a.organizationId,
         action: "assist.revoke", resource: "entry", resourceId: a.entryId,
@@ -96,6 +140,12 @@ const getPendingForOwner = (ownerId) =>
     [...assists.values()].filter(a => a.status === "pending" && a.ownerId === ownerId)
         .map(({ assistId, requesterId, entryId, reason, consentExpiresAt }) =>
             ({ assistId, requesterId, entryId, reason, consentExpiresAt: new Date(consentExpiresAt).toISOString() }));
+
+
+const getActiveForOwner = (ownerId) =>
+    [...assists.values()].filter(a => a.status === "active" && a.ownerId === ownerId)
+        .map(({ assistId, requesterId, entryId, startedAt }) =>
+            ({ assistId, requesterId, entryId, startedAt: new Date(startedAt).toISOString() }));
 
 const decideAssist = async ({ assistId, ownerId, decision, sessionId, organizationId }) => {
     const a = assists.get(assistId);
@@ -112,6 +162,7 @@ const decideAssist = async ({ assistId, ownerId, decision, sessionId, organizati
         a.sessionEntryId = s.entryId; a.sessionAccountId = s.accountId;
     }
     a.status = decision === "grant" ? "active" : "denied";
+    if (decision === "grant") a.startedAt = Date.now();
     a.decidedAt = Date.now();
     a.lastActivityAt = a.decidedAt;
     if (sessionId) a.targetSessionId = sessionId;
@@ -143,4 +194,4 @@ const checkAssistJoin = (accountId, assistId) => {
     return { targetSessionId: a.targetSessionId, entryId: a.entryId, assistId, ownerId: a.ownerId };
 };
 
-module.exports = { requestAssist, getPendingForOwner, decideAssist, revokeAssist, checkActive, getState, checkAssistJoin, ASSIST_TICKET_TTL_MS, CONSENT_TTL_MS };
+module.exports = { requestAssist, getPendingForOwner, getActiveForOwner, decideAssist, revokeAssist, checkActive, getState, checkAssistJoin, registerAssistSocket, unregisterAssistSocket, closeAssistSockets, ASSIST_TICKET_TTL_MS, CONSENT_TTL_MS };
