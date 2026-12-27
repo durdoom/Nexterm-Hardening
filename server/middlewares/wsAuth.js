@@ -85,7 +85,9 @@ const authenticateOrganizationJoin = async (ws, query) => {
 
 const authenticateAssistJoin = async (ws, query) => {
     const { assistId } = query;
-    if (!assistId) return null;
+    if (!assistId || query.ticket) return null; // E2E fix: one-time assist ticket carries assistId in its signed claims;
+    // let the ticket path authenticate (claims are re-checked against the ACTIVE assist there)
+    // instead of falling through to sessionToken auth and closing with an opaque 4001.
 
     const auth = await authenticateToken(ws, query.sessionToken);
     if (!auth) return null;

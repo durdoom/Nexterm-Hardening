@@ -27,6 +27,7 @@ import {
     mdiPowerPlug,
     mdiStop,
     mdiAccountCircle,
+    mdiHandHeart,
     mdiImport,
     mdiFileDocumentOutline,
     mdiBroadcast,
@@ -119,6 +120,7 @@ export const ServerList = ({
     openDirectConnect,
     runScript,
     openNotes,
+    onRequestAssist,
     openPortForward,
     mobileOpen = false,
     setMobileOpen,
@@ -803,6 +805,14 @@ export const ServerList = ({
                                             </ContextMenuItem>
                                         )}
                                     </>
+                                )}
+
+                                {onRequestAssist && (
+                                    <ContextMenuItem
+                                        icon={mdiHandHeart}
+                                        label={t("assist.request.menuItem")}
+                                        onClick={() => onRequestAssist(server?.id)}
+                                    />
                                 )}
 
                                 {server?.identities?.length > 0 && server?.protocol === "ssh" && (

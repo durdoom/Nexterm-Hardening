@@ -2631,6 +2631,29 @@
       "errorRevoke": "Failed to revoke assistance",
       "requester": "User #{{id}} requests assistance",
       "expiresAt": "Expires: {{time}}"
+    },
+    "request": {
+      "title": "Request assistance",
+      "menuItem": "Request assistance",
+      "entry": "Server",
+      "reason": "Reason",
+      "reasonPlaceholder": "Why do you need assistance?",
+      "submit": "Send request",
+      "cancel": "Cancel",
+      "error": "Failed to create the request"
+    },
+    "status": {
+      "title": "Assistance request",
+      "pending": "Pending owner approval",
+      "approved": "Approved — connecting…",
+      "denied": "Denied by owner",
+      "expired": "Request expired",
+      "ended": "Session ended",
+      "close": "Close",
+      "ticketError": "Failed to open the session"
+    },
+    "viewer": {
+      "title": "Assisted view: {{entry}} (read-only)"
     }
   }
 }
