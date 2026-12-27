@@ -87,7 +87,12 @@ const primaryRoleOf = async (accountId) => {
 };
 
 const assignPrimaryRole = async ({ caller, targetAccountId, roleId, ipAddress, userAgent }) => {
-    if (!caller?.permissions?.includes("permissions.manage")) return { code: 403, message: "Forbidden" };
+    // never trust a request-supplied flag: resolve isAdmin from group membership
+    const adminGroupIds = (await PermissionGroup.findAll({ where: { isAdmin: true }, attributes: ["id"] })).map((g) => g.id);
+    const isAdmin = adminGroupIds.length > 0 &&
+        (await GroupMember.count({ where: { accountId: caller.id, groupId: { [Op.in]: adminGroupIds } } })) > 0;
+
+    if (!isAdmin && !caller?.permissions?.includes("permissions.manage")) return { code: 403, message: "Forbidden" };
 
     const account = await Account.findByPk(targetAccountId);
     if (!account) return { code: 404, message: "Account not found" };
@@ -96,8 +101,9 @@ const assignPrimaryRole = async ({ caller, targetAccountId, roleId, ipAddress, u
     if (!role) return { code: 404, message: "Managed role not found" };
 
     // (3) identity of the caller by role membership, not permissions alone:
-    // permissions.manage holders without the RBAC Administrator role cannot assign
-    const isAdmin = !!caller.isAdmin;
+    // permissions.manage holders without the RBAC Administrator role cannot assign.
+    // isAdmin was already resolved structurally above (group membership), never
+    // from a request-supplied flag.
     const callerRoleCodes = isAdmin ? [] : await getRoleCodes(caller.id);
     const callerIsRbacAdmin = isAdmin || callerRoleCodes.includes(ROLE_CODES.RBAC_ADMIN);
     if (!callerIsRbacAdmin) return NOT_ROLE_MANAGER;
@@ -116,8 +122,10 @@ const assignPrimaryRole = async ({ caller, targetAccountId, roleId, ipAddress, u
     const others = previousGroupIds.filter((id) => !roleIds.includes(id)); // ACCESS-* and Level-2 stay untouched
 
     // narrow v1.5 exception: RBAC admin -> third party, delegatable codes only;
-    // otherwise the beyond-caller ceiling applies unchanged
-    if (roleAllowsBeyondCaller(caller, role) && (await groupGrantsBeyondCaller(caller, roleId)))
+    // otherwise the beyond-caller ceiling applies unchanged (isAdmin exempt,
+    // resolved structurally above rather than from the request flag)
+    const isAdminCeilingExempt = isAdmin || !!caller.isAdmin;
+    if (!isAdminCeilingExempt && roleAllowsBeyondCaller(caller, role) && (await groupGrantsBeyondCaller(caller, roleId)))
         return { code: 403, message: "You can only grant permissions that you hold yourself" };
 
     const auditRows = [];

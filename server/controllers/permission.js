@@ -184,6 +184,13 @@ module.exports.addGroupMember = async (groupId, accountId, caller) => {
     if (isManagedRole(group)) {
         if (!(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
         if (Number(accountId) === Number(caller?.id)) return { code: 403, message: "Self-assignment of roles is not allowed" };
+        // R1-fix2: single-primary invariant on every path - reject if the target
+        // already holds another managed role (use assignPrimaryRole for a swap)
+        const existingRoleIds = (await PermissionGroup.findAll({ where: { isManagedRole: true }, attributes: ["id"] })).map((g) => g.id);
+        const alreadyHeld = existingRoleIds.filter((id) => id !== group.id);
+        if (alreadyHeld.length &&
+            (await GroupMember.count({ where: { accountId, groupId: { [Op.in]: alreadyHeld } } })) > 0)
+            return { code: 400, message: "A user can hold only one primary managed role" };
     }
     if (await groupsGrantBeyondCaller(caller, [group.id])) return GRANT_FORBIDDEN;
 
@@ -239,10 +246,14 @@ module.exports.setUserGroups = async (accountId, groupIds, caller) => {
     if (!caller?.isAdmin && (willBeAdmin || (await isAccountAdmin(accountId)))) return ADMIN_GROUP_FORBIDDEN;
 
     // R1-fix (2): managed-role operations via the legacy groups API
-    const allGroupsById = new Set(groups.map((g) => g.id));
-    const managedIds = keepIds.filter((id) => allGroupsById.has(id) &&
-        groups.find((g) => g.id === id)?.isManagedRole);
-    if (managedIds.length) {
+    const roleIdsAll = (await PermissionGroup.findAll({ where: { isManagedRole: true }, attributes: ["id"] })).map((g) => g.id);
+    const currentRoleIds = (await GroupMember.findAll({ where: { accountId } })).map((m) => m.groupId)
+        .filter((id) => roleIdsAll.includes(id));
+    const managedIds = keepIds.filter((id) => roleIdsAll.includes(id));
+    if (managedIds.length || currentRoleIds.some((id) => !keepIds.includes(id))) {
+        // R1-fix2: any change to managed-role membership (add, replace, REMOVE)
+        // through the legacy groups API is isAdmin-only; otherwise the role could
+        // be stripped by modifying the group list without adding one
         if (!(await callerIsAdmin(caller))) return MANAGED_ROLE_FORBIDDEN;
         if (managedIds.length > 1) return { code: 400, message: "A user can hold only one primary managed role" };
         if (Number(accountId) === Number(caller?.id)) return { code: 403, message: "Self-assignment of roles is not allowed" };
