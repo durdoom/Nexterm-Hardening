@@ -432,6 +432,7 @@ const getSession = async (accountId, sessionId) => {
         server,
         identity: session.configuration.identityId,
         isHibernated: session.isHibernated,
+        established: Boolean(session.masterConnection),
         lastActivity: session.lastActivity,
         type: session.configuration.type || undefined,
         organizationId: entry.organizationId || null,

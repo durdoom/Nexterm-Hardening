@@ -111,6 +111,11 @@ const authenticateAssistJoin = async (ws, query) => {
         ipAddress: query.ip || "unknown", userAgent: query.userAgent || "unknown",
     }).catch(() => {});
 
+    // D-3: track the live assist viewer so a later revoke/expire terminates it.
+    if (!remoteAssist.registerAssistSocket(assistId, ws)) return null;
+    ws.on("close", () => remoteAssist.unregisterAssistSocket(assistId, ws));
+    ws.on("error", () => remoteAssist.unregisterAssistSocket(assistId, ws));
+
     return buildSharedContext(query, serverSession, entry, {
         user: auth.user,
         session: auth.session,
@@ -226,6 +231,13 @@ const authenticateTicket = async (ws, query, reqPath) => {
         if (!accessResult.valid) return ws.close(4005, "You don't have access to this entry"), null;
     }
 
+    if (assist) {
+        // D-3: ticket path — track this assist viewer as well (race-safe: registerAssistSocket
+        // re-checks the assist state and closes the socket if it was revoked meanwhile).
+        if (!remoteAssist.registerAssistSocket(assist.assistId, ws)) return null;
+        ws.on("close", () => remoteAssist.unregisterAssistSocket(assist.assistId, ws));
+        ws.on("error", () => remoteAssist.unregisterAssistSocket(assist.assistId, ws));
+    }
     return { session, user, entry, serverSession, assistScope: assist || null };
 };
 
