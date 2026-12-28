@@ -1,0 +1,56 @@
+@use "../../styles/colors" as *
+
+.assist-consent-panel
+  display: flex
+  flex-direction: column
+  gap: 8px
+  padding: 10px
+  border: 1px solid var(--warning-opacity)
+  border-radius: 8px
+  background: var(--warning-opacity)
+
+  .assist-consent-header
+    display: flex
+    align-items: center
+    gap: 8px
+    font-weight: 600
+
+    .consent-icon
+      color: var(--warning)
+
+  .assist-consent-error
+    color: $error
+    font-size: 0.85rem
+
+  .assist-consent-card
+    display: flex
+    flex-direction: column
+    gap: 8px
+    padding: 8px
+    border-radius: 6px
+    background: rgba(0, 0, 0, 0.25)
+
+    .assist-request-meta
+      display: flex
+      flex-wrap: wrap
+      gap: 6px 12px
+      font-size: 0.9rem
+
+      .assist-requester
+        font-weight: 600
+
+      .assist-reason, .assist-entry
+        opacity: 0.8
+
+    .assist-consent-actions
+      display: flex
+      align-items: center
+      gap: 8px
+
+      .select-box
+        flex: 1
+        min-width: 160px
+
+      .assist-no-session
+        opacity: 0.7
+        font-size: 0.85rem

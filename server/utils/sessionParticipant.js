@@ -13,6 +13,7 @@ const buildParticipant = (ctx) => ({
 const createWriteGuard = (ctx, sessionId) => {
     if (ctx.serverSession?.automated) return () => false;
     if (!ctx.isShared) return () => true;
+    if (ctx.isAssistJoin) return () => false; // assist viewers are strictly read-only
     if (ctx.isOrgJoin) return () => ctx.shareWritable === true;
     return () => SessionManager.get(sessionId)?.shareWritable === true;
 };

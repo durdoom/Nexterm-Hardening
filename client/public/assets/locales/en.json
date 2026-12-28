@@ -2617,5 +2617,46 @@
     "versionUnavailable": "The server version could not be determined, so direct downloads are unavailable. You can still browse the releases on GitHub.",
     "sourceHint": "Downloads are served from the GitHub releases.",
     "allReleases": "All releases"
+  },
+  "assist": {
+    "consent": {
+      "title": "Remote assistance requests",
+      "entry": "Entry: {{entry}}",
+      "sessionOption": "Session {{id}} ({{type}})",
+      "noLiveSession": "No matching live session - approve is unavailable",
+      "approve": "Approve",
+      "deny": "Deny",
+      "errorNoSession": "Select a live session to grant assistance",
+      "errorDecision": "Failed to submit decision",
+      "errorRevoke": "Failed to revoke assistance",
+      "requester": "User #{{id}} requests assistance",
+      "expiresAt": "Expires: {{time}}",
+      "activeStatus": "Active session",
+      "revoke": "Revoke",
+      "startedAt": "Started: {{time}}"
+    },
+    "request": {
+      "title": "Request assistance",
+      "menuItem": "Request assistance",
+      "entry": "Server",
+      "reason": "Reason",
+      "reasonPlaceholder": "Why do you need assistance?",
+      "submit": "Send request",
+      "cancel": "Cancel",
+      "error": "Failed to create the request"
+    },
+    "status": {
+      "title": "Assistance request",
+      "pending": "Pending owner approval",
+      "approved": "Approved — connecting…",
+      "denied": "Denied by owner",
+      "expired": "Request expired",
+      "ended": "Session ended",
+      "close": "Close",
+      "ticketError": "Failed to open the session"
+    },
+    "viewer": {
+      "title": "Assisted view: {{entry}} (read-only)"
+    }
   }
 }

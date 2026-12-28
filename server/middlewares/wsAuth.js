@@ -85,7 +85,9 @@ const authenticateOrganizationJoin = async (ws, query) => {
 
 const authenticateAssistJoin = async (ws, query) => {
     const { assistId } = query;
-    if (!assistId) return null;
+    if (!assistId || query.ticket) return null; // E2E fix: one-time assist ticket carries assistId in its signed claims;
+    // let the ticket path authenticate (claims are re-checked against the ACTIVE assist there)
+    // instead of falling through to sessionToken auth and closing with an opaque 4001.
 
     const auth = await authenticateToken(ws, query.sessionToken);
     if (!auth) return null;
@@ -108,6 +110,11 @@ const authenticateAssistJoin = async (ws, query) => {
         details: { assistId, targetSessionId },
         ipAddress: query.ip || "unknown", userAgent: query.userAgent || "unknown",
     }).catch(() => {});
+
+    // D-3: track the live assist viewer so a later revoke/expire terminates it.
+    if (!remoteAssist.registerAssistSocket(assistId, ws)) return null;
+    ws.on("close", () => remoteAssist.unregisterAssistSocket(assistId, ws));
+    ws.on("error", () => remoteAssist.unregisterAssistSocket(assistId, ws));
 
     return buildSharedContext(query, serverSession, entry, {
         user: auth.user,
@@ -224,6 +231,13 @@ const authenticateTicket = async (ws, query, reqPath) => {
         if (!accessResult.valid) return ws.close(4005, "You don't have access to this entry"), null;
     }
 
+    if (assist) {
+        // D-3: ticket path — track this assist viewer as well (race-safe: registerAssistSocket
+        // re-checks the assist state and closes the socket if it was revoked meanwhile).
+        if (!remoteAssist.registerAssistSocket(assist.assistId, ws)) return null;
+        ws.on("close", () => remoteAssist.unregisterAssistSocket(assist.assistId, ws));
+        ws.on("error", () => remoteAssist.unregisterAssistSocket(assist.assistId, ws));
+    }
     return { session, user, entry, serverSession, assistScope: assist || null };
 };
 

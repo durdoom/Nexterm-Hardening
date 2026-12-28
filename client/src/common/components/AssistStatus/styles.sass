@@ -1,0 +1,64 @@
+.assist-request, .assist-status
+    display: flex
+    flex-direction: column
+    gap: 1rem
+    min-width: 380px
+
+    h2
+        margin: 0
+
+    .assist-entry-name
+        margin: 0
+        opacity: 0.75
+
+    .dialog-actions
+        display: flex
+        justify-content: flex-end
+        gap: 0.5rem
+
+.assist-status-badge
+    display: flex
+    align-items: center
+    gap: 0.5rem
+    padding: 0.6rem 1rem
+    border-radius: 8px
+    font-weight: 600
+
+    &.assist-status-active
+        color: var(--success-color, #2ecc71)
+
+    &.assist-status-denied
+        color: var(--error-color, #e74c3c)
+
+    &.assist-status-expired, &.assist-status-ended
+        opacity: 0.7
+
+.assist-spin
+    animation: assist-rotate 1.2s linear infinite
+
+@keyframes assist-rotate
+    to
+        transform: rotate(360deg)
+
+.assist-error
+    color: var(--error-color, #e74c3c)
+    font-size: 0.9rem
+
+.assist-viewer
+    display: flex
+    flex-direction: column
+    gap: 0.5rem
+    width: 720px
+    max-width: 90vw
+
+    .assist-viewer-header
+        display: flex
+        align-items: center
+        gap: 0.5rem
+        font-weight: 600
+
+    .assist-viewer-terminal
+        height: 420px
+        background: #1e1e1e
+        border-radius: 8px
+        padding: 4px

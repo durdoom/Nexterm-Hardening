@@ -22,6 +22,7 @@ const ServerDialog = lazyDialog(() => import("@/pages/Servers/components/ServerD
 const SSHConfigImportDialog = lazyDialog(() => import("@/pages/Servers/components/SSHConfigImportDialog"));
 const ConnectionReasonDialog = lazyDialog(() => import("@/pages/Servers/components/ConnectionReasonDialog"), (props) => props.isOpen);
 const DirectConnectDialog = lazyDialog(() => import("@/pages/Servers/components/DirectConnectDialog"));
+const AssistDialog = lazyDialog(() => import("@/common/components/AssistStatus"), (props) => props.open);
 const FileEditorWindow = lazy(() => import("@/common/components/FileEditorWindow"));
 const FilePreviewWindow = lazy(() => import("@/common/components/FilePreviewWindow"));
 
@@ -55,6 +56,18 @@ export const Servers = () => {
     const [sshConfigImportDialogOpen, setSSHConfigImportDialogOpen] = useState(false);
     const [connectionReasonDialogOpen, setConnectionReasonDialogOpen] = useState(false);
     const [directConnectDialogOpen, setDirectConnectDialogOpen] = useState(false);
+    const [assistDialogOpen, setAssistDialogOpen] = useState(false);
+
+    // D-2: restore a pending/active assist request after reload or re-login.
+    // The AssistStatus dialog is lazily mounted only when open, so without this
+    // auto-open the stored request id would never be re-verified server-side.
+    useEffect(() => {
+        try {
+            const hasStored = Object.keys(localStorage).some((k) => k.startsWith("nexterm.assistRequest.") && localStorage.getItem(k));
+            if (hasStored) setAssistDialogOpen(true);
+        } catch { /* localStorage unavailable */ }
+    }, []);
+    const [assistRequestEntry, setAssistRequestEntry] = useState(null);
     const [directConnectServer, setDirectConnectServer] = useState(null);
     const [directConnectPlacement, setDirectConnectPlacement] = useState(null);
     const [pendingConnection, setPendingConnection] = useState(null);
@@ -733,6 +746,7 @@ export const Servers = () => {
             <SSHConfigImportDialog open={sshConfigImportDialogOpen} onClose={closeSSHConfigImportDialog}
                                    currentFolderId={currentFolderId}
                                    currentOrganizationId={currentOrganizationId} />
+            <AssistDialog open={assistDialogOpen} onClose={() => setAssistDialogOpen(false)} initialEntryId={assistRequestEntry} />
             <DirectConnectDialog
                 open={directConnectDialogOpen}
                 onClose={closeDirectConnectDialog}
@@ -757,6 +771,7 @@ export const Servers = () => {
                             hibernatedSessions={hibernatedSessions} resumeSession={resumeConnection}
                             joinLiveSession={joinLiveSession}
                             openDirectConnect={openDirectConnect} runScript={runScript}
+                            onRequestAssist={(id) => { setAssistRequestEntry(id); setAssistDialogOpen(true); }}
                             openNotes={openNotes}
                             openPortForward={isTauri() ? openPortForward : undefined}
                             mobileOpen={mobileServerListOpen} setMobileOpen={setMobileServerListOpen} />,

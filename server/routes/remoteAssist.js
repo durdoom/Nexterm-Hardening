@@ -75,6 +75,12 @@ app.get("/pending", (req, res) => {
     res.json(remoteAssist.getPendingForOwner(req.user.id));
 });
 
+
+// Owner: active assistance sessions granted by me (for the Revoke UI).
+app.get("/active", (req, res) => {
+    res.json(remoteAssist.getActiveForOwner(req.user.id));
+});
+
 // Owner grants/denies. Grant binds the active assist to the owner's live session (viewer joins read-only).
 app.post("/:assistId/decision", async (req, res) => {
     const { decision, sessionId } = req.body || {};
