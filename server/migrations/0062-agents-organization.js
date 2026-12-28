@@ -1,17 +1,33 @@
 const { DataTypes } = require("sequelize");
 
-// AG-1: tenant isolation for Agents & Enrollment.
-// organizationId becomes required; existing lab records must NOT be silently
-// assigned to any organization - they are migrated to a quarantine state and
-// must be explicitly resolved (mapped or deleted) by the owner (AG-1 §5.2).
+// AG-1: organization binding for Agent model.
+// organizationId: FK -> organizations (CASCADE). createdByAccountId: nullable
+// FK -> accounts (SET NULL). Columns are added NULLABLE: enforcing NOT NULL at
+// the DB level is a separate owner decision (0063, staged outside the repo) -
+// legacy/lab records must be resolved explicitly, never auto-assigned.
+// AGENT_MIGRATION_QUARANTINE=1 runs the legacy-record quarantine explicitly on
+// an isolated copy only; it is NEVER applied implicitly to a live database.
+//
+// Review fix (F7): each schema element (organizationId, createdByAccountId,
+// agents_organization_id_idx) is checked and applied INDEPENDENTLY, so a
+// partially applied up recovers cleanly. down() uses only the Sequelize
+// QueryInterface (no dialect-specific sqlite_master lookups), drops the index
+// before its columns, keeps the loud refusal when agent rows exist, and is a
+// safe no-op when already rolled back. Works on SQLite and MySQL: every
+// statement goes through queryInterface (describeTable / addColumn /
+// removeColumn / addIndex / removeIndex) which abstracts dialect specifics.
+const IDX = "agents_organization_id_idx";
+
 module.exports = {
     async up(queryInterface, Sequelize) {
         const tables = await queryInterface.showAllTables();
         if (!tables.includes("agents")) return;
 
+        // Independent idempotent checks: a partially applied up (e.g. one
+        // column present, the other missing) is completed instead of being
+        // skipped by a shared early return.
         const cols = await queryInterface.describeTable("agents");
         if (!cols.organizationId) {
-            // Step 1: nullable column first (existing rows keep NULL).
             await queryInterface.addColumn("agents", "organizationId", {
                 type: DataTypes.INTEGER,
                 allowNull: true,
@@ -27,22 +43,25 @@ module.exports = {
                 onDelete: "SET NULL",
             });
         }
-
-        // Step 2: quarantine legacy rows without an organization - they become
-        // invisible to tenant-aware APIs and must be resolved manually.
-        // Guarded: destructive legacy handling runs ONLY when explicitly enabled
-        // (isolated DB copy during migration verification), never implicitly on
-        // a live database (AG-1 §5.2).
-        if (process.env.AGENT_MIGRATION_QUARANTINE === "1") {
-            await queryInterface.sequelize.query(
-                "UPDATE agents SET status = 'orphaned' WHERE organizationId IS NULL AND status != 'orphaned'"
-            );
+        const indexes = await queryInterface.showIndex("agents");
+        if (!indexes.some((i) => i.name === IDX)) {
+            await queryInterface.addIndex("agents", ["organizationId"], { name: IDX });
         }
 
-        // Step 3: tenant filtering index.
-        const indexes = await queryInterface.showIndex("agents");
-        if (!indexes.some(i => i.name === "agents_organization_id_idx")) {
-            await queryInterface.addIndex("agents", ["organizationId"], { name: "agents_organization_id_idx" });
+        // Optional explicit quarantine of pre-migration (orphaned) records:
+        // only with AGENT_MIGRATION_QUARANTINE=1, on an isolated copy.
+        if (process.env.AGENT_MIGRATION_QUARANTINE === "1") {
+            const rows = await queryInterface.sequelize.query(
+                "SELECT COUNT(*) AS count FROM agents WHERE organizationId IS NULL",
+                { type: Sequelize.QueryTypes.SELECT }
+            );
+            const nullCount = parseInt(rows[0].count, 10);
+            if (nullCount > 0) {
+                await queryInterface.sequelize.query(
+                    "UPDATE agents SET status = 'orphaned' WHERE organizationId IS NULL AND status = 'enrolled'"
+                );
+                console.log(`0062: quarantined ${nullCount} orphaned agent record(s) (explicit run)`);
+            }
         }
     },
 
@@ -50,14 +69,29 @@ module.exports = {
         const tables = await queryInterface.showAllTables();
         if (!tables.includes("agents")) return;
         const cols = await queryInterface.describeTable("agents");
-        // Rollback is only safe if no agent rows exist (NOT NULL cannot be undone
-        // without data loss decisions). Leave data intact; drop columns if unused.
+        if (!cols.organizationId && !cols.createdByAccountId) return; // already rolled back: no-op
+
+        // Review fix (F7, retained from FINDING-5): rollback with existing
+        // rows would lose the org binding. Fail LOUDLY instead of silently
+        // succeeding while leaving the schema unrestored.
         const [{ count }] = await queryInterface.sequelize.query(
             "SELECT COUNT(*) as count FROM agents", { type: Sequelize.QueryTypes.SELECT }
         );
-        if (parseInt(count, 10) === 0) {
-            if (cols.organizationId) await queryInterface.removeColumn("agents", "organizationId");
-            if (cols.createdByAccountId) await queryInterface.removeColumn("agents", "createdByAccountId");
+        if (parseInt(count, 10) > 0) {
+            throw new Error(
+                `0062 down: refusing to drop organization binding columns - ` +
+                `${count} agent row(s) exist. Resolve records (delete or re-bind) ` +
+                `on an isolated copy first; rollback with data loss is not silent.`
+            );
         }
+
+        // Index first, then columns - via QueryInterface only (dialect-neutral).
+        // Each removal is guarded so a partially applied down completes.
+        const indexes = await queryInterface.showIndex("agents");
+        if (indexes.some((i) => i.name === IDX)) {
+            await queryInterface.removeIndex("agents", IDX);
+        }
+        if (cols.createdByAccountId) await queryInterface.removeColumn("agents", "createdByAccountId");
+        if (cols.organizationId) await queryInterface.removeColumn("agents", "organizationId");
     },
 };

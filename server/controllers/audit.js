@@ -197,6 +197,20 @@ const shouldAudit = (action, settings) => {
     if (!settings) return true;
     if (action === AUDIT_ACTIONS.IDENTITY_CREDENTIALS_ACCESS) return settings.enableIdentityCredentialsAccessAudit;
 
+    // AG-1 review fix (F8): mandatory security events are ALWAYS audited,
+    // regardless of enableAgentOperationAudit. These describe security
+    // state transitions (enrollment lifecycle, revocation, deletion) and
+    // must never be silently disabled by audit settings. Ordinary agent
+    // operational events (agent.command, agent.file_read, ...) keep being
+    // governed by the settings as before.
+    const MANDATORY_AGENT_AUDIT_ACTIONS = new Set([
+        "agent.enrollment_create",
+        "agent.enrollment_regenerate",
+        "agent.revoke",
+        "agent.delete",
+        "agent.enroll_success",
+    ]);
+    if (MANDATORY_AGENT_AUDIT_ACTIONS.has(action)) return true;
     const checks = [
         [action.startsWith("file.") || action.startsWith("folder."), settings.enableFileOperationAudit],
         [action.startsWith("entry.") && !action.includes("create") && !action.includes("update") && !action.includes("delete"), settings.enableServerConnectionAudit],
@@ -213,30 +227,66 @@ const shouldAudit = (action, settings) => {
     return true;
 };
 
+const AUDIT_RESULT = {
+    CREATED: "created",
+    SKIPPED_BY_POLICY: "skipped_by_policy",
+};
+
+// AG-1 hardening (FINDING-1): strict audit semantics for callers that need
+// reliability guarantees. Returns:
+//   - { status: "created", id }            -> row persisted (inside tx if given)
+//   - { status: "skipped_by_policy" }      -> intentionally not audited by org
+//                                             audit settings (NOT an error)
+//   - throws                                -> technical failure (invalid
+//                                             params or DB error)
+// Legacy fire-and-forget callers keep working: they may ignore the result.
+// Global semantics for other modules are unchanged: no new throws leak from
+// here unless a caller passes { strict: true }.
 const createAuditLog = async ({
-                                  accountId, organizationId = null, action, resource = null, resourceId = null,
-                                  details = {}, ipAddress = null, userAgent = null, reason = null,
-                              }) => {
-    try {
-        if (accountId == null || !action || typeof action !== "string") {
-            logger.error("Invalid audit log parameters", { accountId, action });
-            return;
-        }
-
-        if (organizationId) {
-            const settings = await getOrgAuditSettings(organizationId);
-            if (!shouldAudit(action, settings)) return;
-        }
-
-        const auditLog = await AuditLog.create({
-            accountId, organizationId, action, resource, resourceId, details,
-            ipAddress: normalizeIp(ipAddress), userAgent, reason, timestamp: new Date(),
-        });
-
-        return auditLog.id;
-    } catch (error) {
-        logger.error("Failed to create audit log", { error: error.message, stack: error.stack });
+    accountId, organizationId = null, action, resource = null, resourceId = null,
+    details = {}, ipAddress = null, userAgent = null, reason = null,
+    transaction = null, strict = false,
+}) => {
+    if (accountId == null || !action || typeof action !== "string") {
+        logger.error("Invalid audit log parameters", { accountId, action });
+        if (strict) throw new Error("audit_invalid_parameters");
+        return undefined;
     }
+
+    let policySkipped = false;
+    if (organizationId) {
+        const settings = await getOrgAuditSettings(organizationId);
+        if (!shouldAudit(action, settings)) policySkipped = true;
+    }
+
+    if (policySkipped) {
+        if (strict) return { status: AUDIT_RESULT.SKIPPED_BY_POLICY };
+        return; // legacy behaviour: silently skip policy-disabled events
+    }
+
+    if (!strict) {
+        // Legacy fire-and-forget path: log and swallow technical failures,
+        // preserving the historical global semantics for other modules.
+        try {
+            const auditLog = await AuditLog.create({
+                accountId, organizationId, action, resource, resourceId, details,
+                ipAddress: normalizeIp(ipAddress), userAgent, reason, timestamp: new Date(),
+            }, transaction ? { transaction } : undefined);
+            return auditLog.id;
+        } catch (error) {
+            logger.error("Failed to create audit log", { error: error.message, stack: error.stack });
+            return undefined;
+        }
+    }
+
+    // Strict path: technical failures propagate to the caller, which owns the
+    // operation/audit consistency decision (rollback / fail the request).
+    const auditLog = await AuditLog.create({
+        accountId, organizationId, action, resource, resourceId, details,
+        ipAddress: normalizeIp(ipAddress), userAgent, reason, timestamp: new Date(),
+    }, transaction ? { transaction } : undefined);
+
+    return { status: AUDIT_RESULT.CREATED, id: auditLog.id };
 };
 
 const getAuditLogsInternal = async (accountId, filters = {}) => {

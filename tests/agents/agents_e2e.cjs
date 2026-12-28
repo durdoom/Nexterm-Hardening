@@ -58,7 +58,9 @@ const login = async (user, pass) => {
 
     const spoof = await req(`/agents?organizationId=${ORG_A}`, { method: "PUT", token: owner, body: { name: "ag1-spoof", organizationId: ORG_B } });
     const sp = await spoof.json();
-    ok("N4 body organizationId ignored", spoof.status === 200 && sp.organizationId === ORG_A);
+    // AG-1 hardening (FINDING-3): body.organizationId is REJECTED outright -
+    // the tenant is provably not taken from the request body.
+    ok("N4 body organizationId rejected -> 400", spoof.status === 400);
 
     const crossList = await req(`/agents?organizationId=${ORG_B}`, { token: owner });
     ok("N5 cross list -> 403", crossList.status === 403);

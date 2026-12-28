@@ -68,7 +68,8 @@ export const Agents = () => {
         if (!agentName.trim()) return;
         setSaving(true);
         try {
-            const result = await putRequest("agents", { name: agentName.trim(), organizationId });
+            // AG-1 hardening (FINDING-3): tenant context via query; body = business fields only.
+            const result = await putRequest(`agents?organizationId=${organizationId}`, { name: agentName.trim() });
             setCodeBanner({ name: result.name, code: result.enrollCode, expiresAt: result.codeExpiresAt });
             setCopied(false);
             closeDialog();
