@@ -117,17 +117,28 @@ export const patchRequest = (url, body) => {
     return sessionRequest(url, "PATCH", getToken(), body);
 }
 
-export const downloadFile = async (url) => {
+export const downloadFile = async (url, { authenticated = false } = {}) => {
     url = url.startsWith("/") ? url.substring(1) : url;
     const baseUrl = getBaseUrl();
     const fullUrl = baseUrl ? `${baseUrl}/api/${url}` : `/api/${url}`;
-    const separator = fullUrl.includes("?") ? "&" : "?";
-    const downloadUrl = `${fullUrl}${separator}token=${encodeURIComponent(getToken())}`;
     const fileName = url.split("?")[0].split("/").pop() || "download";
-    
-    if (isTauri()) return tauriDownload(downloadUrl, fileName);
+    const headers = authenticated ? { "Authorization": `Bearer ${getToken()}` } : {};
 
-    browserDownload({ url: downloadUrl, fileName });
+    if (isTauri()) {
+        return tauriDownload(fullUrl, fileName, { fetchOptions: { headers } });
+    }
+
+    if (!authenticated) {
+        return browserDownload({ url: fullUrl, fileName });
+    }
+
+    const response = await tauriFetch(fullUrl, { method: "GET", headers });
+    if (response.status === 401) throw new Error("Unauthorized");
+    if (!response.ok) throw new Error(`Download failed (${response.status})`);
+
+    const objectUrl = URL.createObjectURL(await response.blob());
+    browserDownload({ url: objectUrl, fileName });
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 export const getRawRequest = async (url) => {

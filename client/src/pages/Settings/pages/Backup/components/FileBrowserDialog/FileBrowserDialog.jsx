@@ -37,7 +37,7 @@ export const FileBrowserDialog = ({ open, onClose, type, onFilesChanged }) => {
     }, [open, type]);
 
     const handleDownload = (filename) => {
-        downloadFile(`backup/export/${type}/${encodeURIComponent(filename)}`);
+        downloadFile(`backup/export/${type}/${encodeURIComponent(filename)}`, { authenticated: true });
     };
 
     const handleDelete = async (filename) => {
