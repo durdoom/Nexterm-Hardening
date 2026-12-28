@@ -6,7 +6,7 @@
 |---|---|---|---|---|---|---|
 | 1 | Corporate RBAC R1 | ЗАВЕРШЕНО, принято владельцем 27.12 | 8aad90f5, 3cc02304, 3fd4d3eb; server/controllers/role.js, permission.js, migrations 0060/0061 | приёмо-сдаточные 26 PASS / 0 FAIL | — | Принято |
 | 2 | D4/D5 | ЗАВЕРШЕНО, принято | 73cf2197 и др.; routes/users.js, organization.js | runtime-прогоны | — | Принято |
-| 3 | Agents + Enrollment | КАРКАС (не завершено) | routes/agent.js, agentEnroll.js, migration 0058, lib enrollment | частичные | lifecycle-управление, отзыв регистрации (Phase 9 / E1.1) | Не объявлять закрытым |
+| 3 | Agents + Enrollment | AG-1: tenant-aware MVP (не завершено полностью) | routes/agent.js, agentEnroll.js, migration 0062, controllers/agent.js | tests/agents/agents_e2e.cjs (24 PASS), lifecycle-частично | org-binding, tenant isolation, rate limit (429), audit-события; deviceLink/mTLS/Entry-binding отложены (AG-1) | Не объявлять закрытым |
 | 4 | Remote Assist API/WS | ЗАВЕРШЕНО | request/pending/decision/revoke/state/ws-ticket; TTL 120с/120с/2h/15m; one-time ticket, session-binding; participant tracking; audit; server/lib/remoteAssist.js, routes/remoteAssist.js, middlewares/wsAuth.js, utils/sessionParticipant.js | серверные e2e пройдены | — | См. docs/e2e-consent-ui-report.md |
 | 5 | Owner Consent UI | ЗАВЕРШЕНО | AssistConsentPanel (pending: grant session-bound / deny); панель активных сессий с Revoke (5e955f69) | UI e2e пройдены | — | Принято 28.12 |
 | 6 | Requester Status Widget | ЗАВЕРШЕНО | AssistStatus (pending/approved/active/ended/denied/expired; восстановление через GET /api/assist/:id) | UI e2e пройдены | — | Принято 28.12 |
