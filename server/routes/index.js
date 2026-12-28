@@ -39,7 +39,8 @@ module.exports = (app) => {
     app.use("/api/backup/export", require("./backupExport"));
     app.use("/api/backup", authenticate, requirePermission(Permission.SETTINGS_BACKUP), require("./backup"));
     app.use("/api/engines", authenticate, requirePermission(Permission.SETTINGS_ENGINES), require("./engine"));
-    app.use("/api/agents", authenticate, requirePermission(Permission.SETTINGS_ENGINES), require("./agent"));
+    // AG-1: org authorization is enforced inside the agent router (org-scoped).
+    app.use("/api/agents", authenticate, require("./agent"));
     app.use("/api/agent", require("./agentEnroll"));
     app.use("/api/assist", require("./remoteAssist"));
 

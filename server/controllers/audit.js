@@ -74,6 +74,12 @@ const AUDIT_ACTIONS = {
     AGENT_TRANSFER_CREATE: "agent.transfer_create",
     AGENT_FILE_UPLOAD: "agent.file_upload",
     AGENT_FILE_DOWNLOAD: "agent.file_download",
+    AGENT_ENROLLMENT_CREATE: "agent.enrollment_create",
+    AGENT_ENROLLMENT_REGENERATE: "agent.enrollment_regenerate",
+    AGENT_REVOKE: "agent.revoke",
+    AGENT_DELETE: "agent.delete",
+    AGENT_ENROLL_SUCCESS: "agent.enroll_success",
+    AGENT_ENROLL_FAILURE: "agent.enroll_failure",
 };
 
 const RESOURCE_TYPES = {
@@ -212,7 +218,7 @@ const createAuditLog = async ({
                                   details = {}, ipAddress = null, userAgent = null, reason = null,
                               }) => {
     try {
-        if (!accountId || !action || typeof action !== "string") {
+        if (accountId == null || !action || typeof action !== "string") {
             logger.error("Invalid audit log parameters", { accountId, action });
             return;
         }
