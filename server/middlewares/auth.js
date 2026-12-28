@@ -70,12 +70,13 @@ module.exports.authenticateQuery = async (req, res, next) => {
 };
 
 module.exports.authenticateDownload = async (req, res, next) => {
-    const token = req.query.token;
-    if (!token) return res.status(401).json({ message: "Token required" });
-    
-    const session = await findActiveSession(token);
+    const authHeader = req.header("authorization");
+    const match = typeof authHeader === "string" ? authHeader.match(/^Bearer\s+(\S+)$/i) : null;
+    if (!match) return res.status(401).json({ message: "Bearer token required in Authorization header" });
+
+    const session = await findActiveSession(match[1]);
     if (!session) return res.status(401).json({ message: "Invalid token" });
-    
+
     const user = await Account.findByPk(session.accountId);
     if (!user) return res.status(401).json({ message: "Invalid token" });
 

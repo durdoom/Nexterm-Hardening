@@ -17,9 +17,10 @@ module.exports.createCode = async ({ clientType, ipAddress, userAgent }) => {
     
     const deviceCode = await DeviceCode.create({ clientType, ipAddress, userAgent });
     
-    logger.system(`Device code created for ${clientType}`, { 
-        code: deviceCode.code, 
-        ip: ipAddress 
+    logger.system(`Device code created for ${clientType}`, {
+        deviceCodeId: deviceCode.id,
+        clientType,
+        ip: ipAddress,
     });
 
     return {
@@ -50,7 +51,7 @@ module.exports.authorizeCode = async ({ code, accountId }) => {
 
     await DeviceCode.update({ sessionId: session.id }, { where: { id: deviceCode.id } });
     
-    logger.system(`Device code authorized`, { code: deviceCode.code, accountId, sessionId: session.id });
+    logger.system("Device code authorized", { deviceCodeId: deviceCode.id, accountId, sessionId: session.id });
 
     return {
         message: "Device authorized successfully",

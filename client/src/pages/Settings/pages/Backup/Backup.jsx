@@ -180,7 +180,7 @@ export const Backup = () => {
     };
 
     const handleDatabaseExport = () => {
-        downloadFile("backup/export/database");
+        downloadFile("backup/export/database", { authenticated: true });
     };
 
     return (
