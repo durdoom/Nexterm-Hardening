@@ -1796,7 +1796,8 @@
         "deleteFailed": "Failed to delete agent",
         "revokeFailed": "Failed to revoke agent",
         "regenerateFailed": "Failed to regenerate code"
-      }
+      },
+      "organization": "Organization"
     }
   },
   "tunnel": {
