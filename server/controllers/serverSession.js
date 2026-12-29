@@ -268,7 +268,21 @@ const reconnectSession = ({ accountId, sessionId, ...options }) => {
     const operation = (async () => {
         const expectedGeneration = options.connectionGeneration ?? 0;
         const existing = SessionManager.get(sessionId);
+        // F17: a recorded ADMIN_DISCONNECT termination for THIS generation means the
+        // session was force-terminated; a reconnect must not silently resurrect the
+        // same generation nor terminate a replacement session created in between.
+        // F17: both guards must hold. The classic wasClosed() marker protects
+        // normally closed sessions; the termination registry additionally blocks
+        // reconnects of the ORIGINAL generation after an admin disconnect.
+        // The tombstone is NOT consumed on rejection - it keeps rejecting every
+        // subsequent attempt for that generation - and is cleared only on the
+        // safe transition to a NEW generation (below), so it can never kill a
+        // replacement session created in between.
         if (wasClosed(accountId, sessionId)) return SESSION_CLOSED;
+        const term = SessionManager.getTermination ? SessionManager.getTermination(sessionId, expectedGeneration) : null;
+        if (term && String(term.outcome).startsWith("ADMIN_DISCONNECT") && term.accountId === accountId) {
+            return SESSION_CLOSED;
+        }
         if (existing?.accountId !== undefined && existing.accountId !== accountId) {
             return { code: 403, message: "Access denied" };
         }
@@ -300,6 +314,17 @@ const reconnectSession = ({ accountId, sessionId, ...options }) => {
             return SESSION_CLOSED;
         }
         const current = SessionManager.get(sessionId);
+        // F17: tombstone cleanup is deferred until the replacement is CONFIRMED:
+        // createSession succeeded AND the stored session exists AND its generation
+        // is exactly the new one. On any failure the old ADMIN_DISCONNECT tombstone
+        // survives and keeps rejecting reconnects of the original generation.
+        if (
+            result && !result.code &&
+            current &&
+            Number(current.connectionGeneration) === Number(expectedGeneration + 1)
+        ) {
+            SessionManager.clearTermination(sessionId);
+        }
         const organizationId = current?.organizationId || existing?.organizationId;
 
         stateBroadcaster.broadcast("CONNECTIONS", { accountId });
@@ -391,7 +416,7 @@ const deleteSession = (accountId, sessionId) => {
     if (session && session.accountId !== accountId) return { code: 403, message: "Access denied" };
     markClosed(accountId, sessionId);
     if (!session) return { code: 404, message: "Session not found" };
-    SessionManager.remove(sessionId);
+    SessionManager.remove(sessionId, { outcome: 'OWNER_REMOVE' });
     return { message: "Session deleted" };
 };
 

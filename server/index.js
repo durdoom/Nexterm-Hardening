@@ -140,10 +140,14 @@ db.authenticate()
         controlPlane.on("sessionClosed", ({ sessionId, reason }) => {
             logger.info(`Engine session closed: ${sessionId} (reason: ${reason})`);
             if (controlPlane.isTrustFailure(sessionId)) return;
+            // F13/F16: an admin disconnect (or any explicit teardown) that reserved the
+            // session owns the termination; do not race it with a plain remove().
+            const ascSession = SessionManager.get(sessionId);
+            if (ascSession?._adminReserved || (ascSession?._removing && SessionManager.getTermination?.(sessionId))) return;
             if (reason === "connection lost") {
-                SessionManager.remove(sessionId, { code: 4017, reason: "Connection lost" });
+                SessionManager.remove(sessionId, { code: 4017, reason: "Connection lost", outcome: "ENGINE_CLOSED" });
             } else {
-                SessionManager.remove(sessionId, { reason: "Session ended" });
+                SessionManager.remove(sessionId, { reason: "Session ended", outcome: "ENGINE_CLOSED" });
             }
         });
 

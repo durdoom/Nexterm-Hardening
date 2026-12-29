@@ -47,6 +47,7 @@ const Permission = Object.freeze({
     ORG_AUDIT_RECORDINGS: "org.audit.recordings",
     ORG_SESSIONS_VIEW: "org.sessions.view",
     ORG_SESSIONS_CONTROL: "org.sessions.control",
+    ORG_SESSIONS_TERMINATE: "org.sessions.terminate",
 });
 
 const CATEGORIES = [
@@ -115,6 +116,7 @@ const PERMISSIONS = [
 
     { id: P.ORG_SESSIONS_VIEW, scopes: [ORGANIZATION], category: "sessions", label: "View Live Sessions", description: "See the running sessions of other members and join them read-only." },
     { id: P.ORG_SESSIONS_CONTROL, scopes: [ORGANIZATION], category: "sessions", label: "Control Live Sessions", description: "Send input to the sessions of other members after joining them.", dangerous: true },
+    { id: P.ORG_SESSIONS_TERMINATE, scopes: [ORGANIZATION], category: "sessions", label: "Terminate Live Sessions", description: "Force-disconnect the live sessions of other members of this organization.", dangerous: true },
 ];
 
 const byId = new Map(PERMISSIONS.map((p) => [p.id, p]));
