@@ -18,6 +18,18 @@ module.exports = db.define("agents", {
         type: Sequelize.STRING,
         allowNull: false,
     },
+    organizationId: {
+        type: Sequelize.INTEGER,
+        allowNull: false,
+        references: { model: "organizations", key: "id" },
+        onDelete: "CASCADE",
+    },
+    createdByAccountId: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        references: { model: "accounts", key: "id" },
+        onDelete: "SET NULL",
+    },
     enrollCodeHash: {
         type: Sequelize.STRING(64),
         allowNull: false,
@@ -64,4 +76,3 @@ module.exports = db.define("agents", {
 }, { freezeTableName: true, timestamps: true });
 
 module.exports.generateEnrollCode = generateEnrollCode;
-

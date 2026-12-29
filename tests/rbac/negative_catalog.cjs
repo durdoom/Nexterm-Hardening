@@ -1,7 +1,7 @@
 
 const fs=require('fs');
-const pass=fs.readFileSync('/tmp/sftp_e2e.cjs','utf8').match(/password:\s*'([^']*)'/)[1];
-const base='http://127.0.0.1:6989';
+const pass=process.env.RBAC_PASS || fs.readFileSync('/tmp/sftp_e2e.cjs','utf8').match(/password:\s*'([^']*)'/)[1];
+const base=process.env.RBAC_BASE || 'http://127.0.0.1:6989';
 (async()=>{
   const l=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'ws_test',password:pass})}).then(r=>r.json());
   const H={'Authorization':'Bearer '+l.token,'Content-Type':'application/json'};

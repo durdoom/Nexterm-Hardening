@@ -19,6 +19,8 @@ import EmptyState from "@/common/components/EmptyState";
 export const Agents = () => {
     const { t } = useTranslation();
     const [agents, setAgents] = useState(null);
+    const [organizations, setOrganizations] = useState([]);
+    const [organizationId, setOrganizationId] = useState(null);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [agentName, setAgentName] = useState("");
     const [saving, setSaving] = useState(false);
@@ -28,15 +30,30 @@ export const Agents = () => {
     const [copied, setCopied] = useState(false);
     const { sendToast } = useToast();
 
-    const loadAgents = useCallback(async () => {
+    const loadOrganizations = useCallback(async () => {
         try {
-            const data = await getRequest("agents");
+            const orgs = await getRequest("organizations");
+            setOrganizations(orgs);
+            setOrganizationId(prev => prev ?? orgs?.[0]?.id ?? null);
+        } catch (error) {
+            setOrganizations([]);
+        }
+    }, []);
+
+    const loadAgents = useCallback(async () => {
+        if (!organizationId) return;
+        try {
+            const data = await getRequest(`agents?organizationId=${organizationId}`);
             setAgents(data);
         } catch (error) {
             setAgents(prev => prev ?? []);
             sendToast(t("common.errors.generalError"), error.message || t("settings.agents.errors.loadFailed"));
         }
-    }, [sendToast, t]);
+    }, [sendToast, t, organizationId]);
+
+    useEffect(() => {
+        loadOrganizations();
+    }, [loadOrganizations]);
 
     useEffect(() => {
         loadAgents();
@@ -51,7 +68,8 @@ export const Agents = () => {
         if (!agentName.trim()) return;
         setSaving(true);
         try {
-            const result = await putRequest("agents", { name: agentName.trim() });
+            // AG-1 hardening (FINDING-3): tenant context via query; body = business fields only.
+            const result = await putRequest(`agents?organizationId=${organizationId}`, { name: agentName.trim() });
             setCodeBanner({ name: result.name, code: result.enrollCode, expiresAt: result.codeExpiresAt });
             setCopied(false);
             closeDialog();
@@ -69,7 +87,7 @@ export const Agents = () => {
     const handleDeleteConfirm = async () => {
         const agent = deleteConfirmDialog.agent;
         try {
-            await deleteRequest(`agents/${agent.id}`);
+            await deleteRequest(`agents/${agent.id}?organizationId=${agent.organizationId}`);
             sendToast(t("common.success"), t("settings.agents.messages.deleted"));
             loadAgents();
         } catch (error) {
@@ -81,7 +99,7 @@ export const Agents = () => {
     const handleRevokeConfirm = async () => {
         const agent = revokeConfirmDialog.agent;
         try {
-            await postRequest(`agents/${agent.id}/revoke`);
+            await postRequest(`agents/${agent.id}/revoke?organizationId=${agent.organizationId}`);
             sendToast(t("common.success"), t("settings.agents.messages.revoked"));
             loadAgents();
         } catch (error) {
@@ -92,7 +110,7 @@ export const Agents = () => {
 
     const handleRegenerateCode = async (agentId) => {
         try {
-            const result = await postRequest(`agents/${agentId}/regenerate`);
+            const result = await postRequest(`agents/${agentId}/regenerate?organizationId=${organizationId}`);
             setCodeBanner({ name: result.name ?? agentId, code: result.enrollCode, expiresAt: result.codeExpiresAt });
             setCopied(false);
             loadAgents();
@@ -136,7 +154,20 @@ export const Agents = () => {
                         <SettingsHeading>{t("settings.agents.title")}</SettingsHeading>
                         <p>{t("settings.agents.description")}</p>
                     </div>
-                    <Button text={t("settings.agents.addAgent")} icon={mdiPlus} onClick={openCreateDialog} />
+                    <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                        <select
+                            value={organizationId ?? ""}
+                            onChange={(e) => setOrganizationId(parseInt(e.target.value, 10))}
+                            disabled={organizations.length === 0}
+                            style={{ padding: "6px 10px", borderRadius: "6px" }}
+                            aria-label={t("settings.agents.organization")}
+                        >
+                            {organizations.map((org) => (
+                                <option key={org.id} value={org.id}>{org.name}</option>
+                            ))}
+                        </select>
+                        <Button text={t("settings.agents.addAgent")} icon={mdiPlus} onClick={openCreateDialog} />
+                    </div>
                 </div>
 
                 <div className="agents-grid">

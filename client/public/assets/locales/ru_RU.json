@@ -1757,7 +1757,8 @@
         "deleteFailed": "Не удалось удалить агента",
         "revokeFailed": "Не удалось отозвать токен",
         "regenerateFailed": "Не удалось перевыпустить код"
-      }
+      },
+      "organization": "Организация"
     }
   },
   "tunnel": {
