@@ -261,6 +261,18 @@ const finalizeTerminalRecording = async (sessionId) => {
     module.exports.get(sessionId).recording = null;
     stream.end();
     await new Promise(r => stream.on("finish", r));
+    // RE-1 G2: integrity manifest - sha256 of the RAW (uncompressed) recording,
+    // stored next to the compressed file. Playback verifies the digest.
+    try {
+        const raw = fs.readFileSync(path);
+        const sha256 = require("crypto").createHash("sha256").update(raw).digest("hex");
+        fs.writeFileSync(getRecordingPath(auditLogId, "sha256", true), JSON.stringify({
+            algorithm: "sha256", digest: sha256, size: raw.length, type: "cast",
+            finalizedAt: new Date().toISOString(),
+        }) + "\n");
+    } catch (e) {
+        logger.error("Failed to write recording integrity manifest", { auditLogId, error: e.message });
+    }
     await compressRecording(path, getRecordingPath(auditLogId, "cast", true));
     await markRecordingComplete(auditLogId, "cast");
 };

@@ -162,8 +162,31 @@ const stop = () => {
     logger.system("Recording service stopped");
 };
 
+// RE-1 G2: verify the stored recording against its sha256 manifest (if present).
+// Returns { verified: true|false|null } - null when no manifest exists (legacy recordings).
+const verifyRecordingIntegrity = (id) => {
+    const info = getRecordingInfo(id);
+    if (!info.exists) return { verified: null };
+    const manifestPath = getRecordingPath(id, "sha256", true);
+    if (!fs.existsSync(manifestPath)) return { verified: null };
+    try {
+        const manifestBuf = fs.readFileSync(manifestPath);
+        const manifest = manifestBuf[0] === 0x7b
+            ? JSON.parse(manifestBuf.toString("utf8"))
+            : JSON.parse(zlib.gunzipSync(manifestBuf).toString("utf8"));
+        if (manifest.algorithm !== "sha256" || !manifest.digest) return { verified: null };
+        const raw = zlib.gunzipSync(fs.readFileSync(info.path));
+        const actual = require("crypto").createHash("sha256").update(raw).digest("hex");
+        return { verified: actual === manifest.digest, expected: manifest.digest, actual, size: raw.length };
+    } catch (e) {
+        logger.error("Recording integrity verification failed", { id, error: e.message });
+        return { verified: false, error: e.message };
+    }
+};
+
 module.exports = {
     RECORDINGS_DIR, ensureRecordingsDir, getRecordingPath,
     compressRecording, getRecordingInfo, deleteRecording,
     getRetentionDays, isRecordingEnabled, cleanupOldRecordings, start, stop,
+    verifyRecordingIntegrity,
 };

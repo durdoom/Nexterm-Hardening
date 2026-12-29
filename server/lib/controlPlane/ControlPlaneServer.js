@@ -675,6 +675,17 @@ class ControlPlaneServer extends EventEmitter {
             }
 
             try {
+                // RE-1 G2: integrity manifest - sha256 of the RAW upload before compression.
+                try {
+                    const raw = fs.readFileSync(rawPath);
+                    const sha256 = require("crypto").createHash("sha256").update(raw).digest("hex");
+                    fs.writeFileSync(getRecordingPath(auditLogId, "sha256", true), JSON.stringify({
+                        algorithm: "sha256", digest: sha256, size: raw.length, type: STREAM_RECORDING_TYPE,
+                        finalizedAt: new Date().toISOString(),
+                    }) + "\n");
+                } catch (digestErr) {
+                    logger.warn("Failed to write recording integrity manifest", { sessionId, auditLogId, error: digestErr.message });
+                }
                 await compressRecording(rawPath, getRecordingPath(auditLogId, STREAM_RECORDING_TYPE, true));
                 const log = await AuditLog.findByPk(auditLogId);
                 if (log) {
