@@ -9,6 +9,10 @@ const { stripTerminalQueries, isTerminalReply } = require("../utils/terminalQuer
 
 const MAX_LOG_BUFFER_SIZE = 200 * 1024;
 const sessions = new Map();
+// F13/F17: termination registry. Keyed by sessionId; entries survive
+// sessions.delete() so a fast reconnect of the SAME sessionId can observe the
+// outcome and avoid treating a new replacement session as the terminated one.
+const terminations = new Map();
 const shareIndex = new Map();
 const CONTROL_PLANE_TYPES = new Set(["ssh", "telnet", "sftp", "stream", "pve-lxc"]);
 
@@ -203,7 +207,7 @@ module.exports.onMasterConnectionClosed = (sessionId, reason = "closed") => {
         module.exports.markFailed(sessionId, reason);
         module.exports.remove(sessionId, { code: 4017, reason });
     } else {
-        module.exports.remove(sessionId);
+        module.exports.remove(sessionId, { outcome: "ENGINE_CLOSED" });
     }
 };
 
@@ -499,13 +503,19 @@ const cleanupConnection = async (conn, sessionId) => {
     }
 };
 
-module.exports.remove = (sessionId, options = {}) => {
-    const session = module.exports.get(sessionId);
-    if (!session) return Promise.resolve(false);
+// F13: single lifecycle mutex. remove(), adminDisconnect(), onMasterConnectionClosed,
+// the idle sweeper and reconnect cleanup all funnel through teardownSession and
+// coalesce on session._removePromise - teardown never runs twice concurrently.
+const teardownSession = (session, { code = 1000, reason = "Session terminated", broadcast = true, outcome = null, engineId = null, adminAccountId = null } = {}) => {
     if (session._removePromise) return session._removePromise;
+    // F13/F16: an in-flight ADMIN operation owns the lifecycle; a plain remove
+    // (or sweeper/master-close) joins it instead of starting a second teardown.
+    if (session._adminReserved && session._adminPromise && !session._adminTeardownStarted) {
+        return session._adminPromise;
+    }
     session._removing = true;
 
-    const { code = 1000, reason = "Session terminated", broadcast = true } = options;
+    const sessionId = session.sessionId;
     session._removePromise = (async () => {
         for (const settle of session._displayReadyWaiters || []) settle(new Error(reason));
         delete session._displayReadyWaiters;
@@ -521,9 +531,15 @@ module.exports.remove = (sessionId, options = {}) => {
         for (const participant of session.participants.values()) clearTimeout(participant.typingTimer);
         session.participants.clear();
 
-        const { accountId, organizationId } = session;
+        const { accountId, organizationId, connectionGeneration } = session;
         if (sessions.get(sessionId) === session) sessions.delete(sessionId);
-        logger.info("Session removed", { sessionId });
+        if (outcome) {
+            terminations.set(sessionId, {
+                outcome, engineId, adminAccountId, generation: connectionGeneration,
+                accountId, organizationId, at: Date.now(),
+            });
+        }
+        logger.info("Session removed", { sessionId, outcome: outcome || undefined });
         if (broadcast) {
             stateBroadcaster.broadcast("CONNECTIONS", { accountId });
             if (organizationId) stateBroadcaster.broadcast("LIVE_SESSIONS", { organizationId });
@@ -532,6 +548,107 @@ module.exports.remove = (sessionId, options = {}) => {
     })();
     return session._removePromise;
 };
+
+module.exports.remove = (sessionId, options = {}) => {
+    const session = module.exports.get(sessionId);
+    if (!session) return Promise.resolve(false);
+    return teardownSession(session, options);
+};
+
+// F13/F17/F18: dedicated admin disconnect path.
+// Contract: { code: 200 } confirmed close; { code: 202 } sent but unconfirmed
+// within timeoutMs; { code: 503 } engine unreachable, command never sent and
+// session record left intact; { code: 409 } another teardown owns the session.
+module.exports.adminDisconnect = async (sessionId, options = {}) => {
+    const session = module.exports.get(sessionId);
+    if (!session) return { found: false, code: 404 };
+
+    const { reason, adminAccountId = null, timeoutMs = 5000, beforeSend = null } = options;
+    const cp = require("./controlPlane/ControlPlaneServer");
+    const engineId = cp.getEngineIdForSession ? cp.getEngineIdForSession(sessionId) : null;
+
+    // F13/F15: reserve the session lifecycle BEFORE anything observable happens
+    // (audit beforeSend callback included). A plain remove() that arrives later
+    // joins via _removePromise; a remove() that already owns the session makes
+    // this a 409 WITHOUT any admin audit record (no spurious "requested").
+    if (session._removePromise || session._removing) {
+        const recorded = terminations.get(sessionId);
+        if (recorded && String(recorded.outcome || "").startsWith("ADMIN_DISCONNECT")) {
+            await session._removePromise; // admin-first: join the running admin teardown
+            return { found: true, code: 200, joined: true, sent: false, closed: true };
+        }
+        return { found: true, code: 409, reservationKind: "taken-by-remove" };
+    }
+    session._removing = true;
+    session._adminReserved = true;
+    // F13/F16: publish the join handle BEFORE any await so a concurrent plain
+    // remove() joins the admin operation for its entire duration.
+    session._adminPromise = (async () => {
+    try {
+        // F15: mandatory audit ("requested") runs INSIDE the reservation via the
+        // beforeSend callback, before any command is sent. On failure: release
+        // the reservation, send nothing, change nothing.
+        if (beforeSend) {
+            const audit = await beforeSend({ sessionId, reservationKind: "admin-fresh" });
+            if (!audit || audit.ok !== true) {
+                session._removing = false;
+                session._adminReserved = false;
+                return { found: true, code: 500, sent: false, auditFailed: true };
+            }
+        }
+
+        if (!engineId || !session.masterConnection) {
+            session._removing = false;
+            session._adminReserved = false;
+            return { found: true, code: 503, sent: false };
+        }
+
+        const result = await cp.closeSessionWithResult(sessionId, engineId, timeoutMs);
+        if (result.sent === false) {
+            session._removing = false;
+            session._adminReserved = false;
+            return { found: true, code: 503, sent: false };
+        }
+        const closeOpts = {
+            code: 4008,
+            reason: reason ? `Disconnected by organization administrator: ${reason}` : "Disconnected by organization administrator",
+            outcome: result.closed ? "ADMIN_DISCONNECT" : "ADMIN_DISCONNECT_UNCONFIRMED",
+            engineId, adminAccountId,
+        };
+        session._adminTeardownStarted = true;
+        await teardownSession(session, closeOpts);
+        return { found: true, code: result.closed ? 200 : 202, sent: true, closed: result.closed };
+    } catch (error) {
+        // Never leave the reservation stuck on unexpected errors. Release only
+        // if we still own the operation (a joined teardown may own the session).
+        if (session._adminReserved) {
+            session._removing = false;
+            session._adminReserved = false;
+        }
+        logger.error("adminDisconnect failed", { sessionId, error: error.message });
+        return { found: true, code: 500, sent: false, error: error.message };
+    } finally {
+        if (session._adminReserved) {
+            session._removing = false;
+            session._adminReserved = false;
+            delete session._adminPromise;
+            delete session._adminTeardownStarted;
+        }
+    }
+    })();
+    return session._adminPromise;
+};
+
+// F17: reconnect consistency - a termination recorded for a DIFFERENT generation
+// does not apply to a new session created under the same sessionId.
+module.exports.getTermination = (sessionId, generation = null) => {
+    const t = terminations.get(sessionId);
+    if (!t) return null;
+    if (generation !== null && t.generation !== null && Number(t.generation) !== Number(generation)) return null;
+    return t;
+};
+
+module.exports.clearTermination = (sessionId) => terminations.delete(sessionId);
 
 module.exports.updateActivity = (sessionId) => {
     const session = module.exports.get(sessionId);

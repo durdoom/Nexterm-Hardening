@@ -32,6 +32,7 @@ module.exports = (app) => {
     app.use("/api/audit", authenticate, require("./audit"));
     app.use("/api/identities", authenticate, require("./identity"));
     app.use("/api/trusted-hosts", authenticate, require("./trustedHost"));
+    app.use("/api/admin/sessions", authenticate, require("./adminSession"));
     app.use("/api/snippets", authenticate, require("./snippet"));
     app.use("/api/organizations", authenticate, require("./organization"));
     app.use("/api/tags", authenticate, require("./tag"));

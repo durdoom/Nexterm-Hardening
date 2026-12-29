@@ -56,9 +56,11 @@ class ControlPlaneServer extends EventEmitter {
         this.requireTls = process.env.CONTROL_PLANE_REQUIRE_TLS === "true";
         this.server = null;
         this._engines = new Map();
+        this._engineIdBySocket = new Map();
         this._dataConnections = new Map();
         this._pending = new Map();
         this._sessionEngineMap = new Map();
+        this._engineSessions = new Map(); // engineId -> Set(sessionId); survives socket-close race on engine death
         this._pingInterval = null;
         this._tlsContext = null;
         this._recordingMeta = new Map();
@@ -115,10 +117,25 @@ class ControlPlaneServer extends EventEmitter {
         if (!engine) return Promise.reject(new Error("No engine connected"));
 
         const resolvedEngineId = engineId ? String(engineId) : this._getDefaultEngineId();
-        if (resolvedEngineId) this._sessionEngineMap.set(sessionId, resolvedEngineId);
+        if (resolvedEngineId) {
+            this._sessionEngineMap.set(sessionId, resolvedEngineId);
+            let set = this._engineSessions.get(resolvedEngineId);
+            if (!set) { set = new Set(); this._engineSessions.set(resolvedEngineId, set); }
+            set.add(sessionId);
+        }
 
         return this._createPendingRequest(sessionId, (result) => {
-            if (!result.success) this._sessionEngineMap.delete(sessionId);
+            // Registry hygiene: a failed openSession must not leave stale sessionIds
+            // behind - otherwise engineDisconnected would report a session the
+            // engine never actually had.
+            if (!result.success) {
+                this._sessionEngineMap.delete(sessionId);
+                const set = this._engineSessions.get(resolvedEngineId);
+                if (set) {
+                    set.delete(sessionId);
+                    if (!set.size) this._engineSessions.delete(resolvedEngineId);
+                }
+            }
         }, () => {
             this._sendFrame(engine.socket, buildSessionOpen(sessionId, sessionType, host, port, params, jumpHosts));
         }, engine.engineId);
@@ -129,6 +146,56 @@ class ControlPlaneServer extends EventEmitter {
         if (!engine) return;
         this._sendFrame(engine.socket, buildSessionClose(sessionId));
         this._sessionEngineMap.delete(sessionId);
+    }
+
+    getEngineIdForSession(sessionId) {
+        return this._sessionEngineMap.get(sessionId) || null;
+    }
+
+    // F14/F18: send sessionClose and wait for the engine's sessionClosed event,
+    // correlated by sessionId AND engineId. Distinguishes three outcomes:
+    //   { sent: false }              - no engine / session not on an engine (503 path)
+    //   { sent: true, closed: true } - sessionClosed observed (200 path)
+    //   { sent: true, closed: false }- timeout waiting (202 path)
+    closeSessionWithResult(sessionId, engineId = null, timeoutMs = 5000) {
+        const resolvedId = engineId ? String(engineId) : this._sessionEngineMap.get(sessionId);
+        if (!resolvedId) return Promise.resolve({ sent: false, closed: false });
+        const engine = this._engines.get(resolvedId);
+        if (!engine) return Promise.resolve({ sent: false, closed: false });
+
+        return new Promise((resolve) => {
+            let timeout = null;
+            let settled = false;
+            let sent = false;
+            const finish = (closed) => {
+                if (settled) return; // F14: single idempotent settlement
+                settled = true;
+                this.off("sessionClosed", handleClosed);
+                this.off("engineDisconnected", handleEngineDown);
+                if (timeout) clearTimeout(timeout);
+                resolve({ sent, closed });
+            };
+            const matches = (event) => event.sessionId === sessionId &&
+                (!event.engineId || !resolvedId || event.engineId === resolvedId);
+            const handleClosed = (event) => { if (matches(event)) finish(true); };
+            const handleEngineDown = (event) => {
+                if (!event?.engineId || event.engineId === resolvedId) finish(false);
+            };
+
+            this.on("sessionClosed", handleClosed);
+            this.on("engineDisconnected", handleEngineDown);
+            // F18: a synchronous write failure means the command was NOT sent
+            // (503 ENGINE_UNREACHABLE contract), not an unconfirmed 202.
+            try {
+                this._sendFrame(engine.socket, buildSessionClose(sessionId));
+                sent = true;
+            } catch (error) {
+                logger.error("Failed to send session close", { sessionId, engineId: resolvedId, error: error.message });
+                return finish(false); // sent=false -> controller maps to 503
+            }
+            this._sessionEngineMap.delete(sessionId);
+            timeout = setTimeout(() => finish(false), timeoutMs);
+        });
     }
 
     closeSessionAndWait(sessionId, engineId = null, timeoutMs = 5000) {
@@ -484,6 +551,7 @@ class ControlPlaneServer extends EventEmitter {
         const dbEngineId = String(engineRecord.id);
         logger.system(`Engine connected: id=${dbEngineId} name=${engineRecord.name} version=${version} from ${remoteAddr}${socket._encrypted ? " (TLS)" : ""}`);
 
+        this._engineIdBySocket.set(socket, dbEngineId);
         this._engines.set(dbEngineId, {
             socket,
             engineId: dbEngineId,
@@ -672,8 +740,10 @@ class ControlPlaneServer extends EventEmitter {
                 if (!closed) break;
                 const sessionId = closed.sessionId();
                 this._sessionEngineMap.delete(sessionId);
-                logger.info(`SessionClosed: session=${sessionId} reason=${closed.reason()}`);
-                this.emit("sessionClosed", { sessionId, reason: closed.reason() });
+                for (const set of this._engineSessions.values()) set.delete(sessionId);
+                const engineId = this._engineIdBySocket.get(socket) || null;
+                logger.info(`SessionClosed: session=${sessionId} engine=${engineId} reason=${closed.reason()}`);
+                this.emit("sessionClosed", { sessionId, engineId, reason: closed.reason() });
                 break;
             }
 
@@ -819,14 +889,14 @@ class ControlPlaneServer extends EventEmitter {
 
             logger.system(`Engine disconnected: id=${engineId}`);
             this._engines.delete(engineId);
+            this._engineIdBySocket.delete(socket);
 
             const affectedSessions = [];
-            for (const [sid, eid] of this._sessionEngineMap) {
-                if (eid === engineId) {
-                    affectedSessions.push(sid);
-                    this._sessionEngineMap.delete(sid);
-                }
-            }
+            const registered = this._engineSessions.get(engineId) || this._engineSessions.get(String(engineId)) || new Set();
+            for (const sid of registered) affectedSessions.push(String(sid));
+            this._engineSessions.delete(engineId);
+            this._engineSessions.delete(String(engineId));
+            for (const sid of affectedSessions) this._sessionEngineMap.delete(sid);
 
             this.emit("engineDisconnected", { engineId, sessionIds: affectedSessions });
             break;

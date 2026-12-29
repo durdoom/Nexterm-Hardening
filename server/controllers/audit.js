@@ -80,6 +80,11 @@ const AUDIT_ACTIONS = {
     AGENT_DELETE: "agent.delete",
     AGENT_ENROLL_SUCCESS: "agent.enroll_success",
     AGENT_ENROLL_FAILURE: "agent.enroll_failure",
+
+    // Admin Session Control (ASC)
+    ORG_SESSION_ADMIN_DISCONNECT_REQUESTED: "org.session_admin_disconnect_requested",
+    ORG_SESSION_ADMIN_DISCONNECT: "org.session_admin_disconnect",
+    ORG_SESSION_ADMIN_DISCONNECT_RESULT: "org.session_admin_disconnect_result",
 };
 
 const RESOURCE_TYPES = {
@@ -150,6 +155,9 @@ const ACTION_LABELS = {
     "agent.transfer_create": "Agent created a file transfer link",
     "agent.file_upload": "Agent uploaded a file",
     "agent.file_download": "Agent downloaded a file",
+    "org.session_admin_disconnect_requested": "Session force-disconnect requested by administrator",
+    "org.session_admin_disconnect": "Session force-disconnected by administrator",
+    "org.session_admin_disconnect_result": "Session force-disconnect result",
 };
 
 const ACTION_CATEGORIES = [
@@ -233,15 +241,16 @@ const AUDIT_RESULT = {
 };
 
 // AG-1 hardening (FINDING-1): strict audit semantics for callers that need
-// reliability guarantees. Returns:
-//   - { status: "created", id }            -> row persisted (inside tx if given)
-//   - { status: "skipped_by_policy" }      -> intentionally not audited by org
-//                                             audit settings (NOT an error)
-//   - throws                                -> technical failure (invalid
-//                                             params or DB error)
-// Legacy fire-and-forget callers keep working: they may ignore the result.
-// Global semantics for other modules are unchanged: no new throws leak from
-// here unless a caller passes { strict: true }.
+// reliability guarantees (see below createStrictAuditLog).
+// Mandatory audit (ASC F15/F16): same record shape and settings semantics as
+// createAuditLog, but returns the created id and THROWS on write failure, so a
+// caller can refuse to perform the operation when the audit record cannot be
+// written. Does not change createAuditLog's global behavior.
+const createMandatoryAuditLog = async (args) => {
+    const id = await createAuditLog(args);
+    if (!id) throw new Error("Mandatory audit log write failed");
+    return id;
+};
 const createAuditLog = async ({
     accountId, organizationId = null, action, resource = null, resourceId = null,
     details = {}, ipAddress = null, userAgent = null, reason = null,
@@ -485,6 +494,7 @@ module.exports.getRecording = async (accountId, auditLogId) => {
 };
 
 module.exports.createAuditLog = createAuditLog;
+module.exports.createMandatoryAuditLog = createMandatoryAuditLog;
 module.exports.CONNECTION_REASON_REQUIRED = {
     code: 400,
     message: "Connection reason required",
@@ -497,4 +507,5 @@ module.exports.isConnectionReasonRequired = async (organizationId) => {
 };
 module.exports.updateAuditLogWithSessionDuration = updateAuditLogWithSessionDuration;
 module.exports.AUDIT_ACTIONS = AUDIT_ACTIONS;
+module.exports.AUDIT_RESULT = AUDIT_RESULT;
 module.exports.RESOURCE_TYPES = RESOURCE_TYPES;
