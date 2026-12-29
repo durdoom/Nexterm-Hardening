@@ -523,7 +523,7 @@ module.exports.getRecording = async (accountId, auditLogId) => {
         if (!exists) return { code: 404, message: "Recording not found" };
 
         // RE-1 G2: integrity verification at playback (null = legacy, no manifest)
-        const integrity = verifyRecordingIntegrity(auditLogId);
+        const integrity = await verifyRecordingIntegrity(auditLogId);
         return { type: recordingInfo.type, path: recordingInfo.path, integrity };
     } catch (error) {
         logger.error("Error getting recording", { error: error.message, auditLogId });
