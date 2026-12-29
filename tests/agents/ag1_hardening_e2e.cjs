@@ -105,10 +105,12 @@ const dbq = (sql) => execSync(`sqlite3 ${DB} "${sql.replace(/"/g, '\\"')}"`).toS
 
     // ---------- F8. mandatory audit despite enableAgentOperationAudit=false ----------
     dbq(`UPDATE organizations SET auditSettings = '{"requireConnectionReason":false,"enableFileOperationAudit":true,"enableServerConnectionAudit":true,"enableIdentityManagementAudit":true,"enableServerManagementAudit":true,"enableFolderManagementAudit":true,"enableAgentOperationAudit":false}' WHERE id = ${ORG_A}`);
+    // count BEFORE (test must be re-runnable on the same DB: assert the delta, not the total)
+    const f8Before = parseInt(dbq(`SELECT COUNT(*) FROM audit_logs WHERE action = 'agent.enrollment_create' AND details LIKE '%f8-mandatory%'`), 10);
     const m1 = await req(`/agents?organizationId=${ORG_A}`, { method: "PUT", token: owner, body: { name: "f8-mandatory" } });
     const m1b = await m1.json();
     ok("F8-create with audit disabled", m1.status === 200, `got ${m1.status}`);
-    ok("F8-enrollment_create audited despite policy off", dbq(`SELECT COUNT(*) FROM audit_logs WHERE action = 'agent.enrollment_create' AND details LIKE '%f8-mandatory%'`) === "1");
+    ok("F8-enrollment_create audited despite policy off", parseInt(dbq(`SELECT COUNT(*) FROM audit_logs WHERE action = 'agent.enrollment_create' AND details LIKE '%f8-mandatory%'`), 10) === f8Before + 1);
     const rev = await req(`/agents/${m1b.id}/revoke?organizationId=${ORG_A}`, { method: "POST", token: owner });
     ok("F8-revoke ok", rev.status === 200);
     const cntRevoke = parseInt(dbq(`SELECT COUNT(*) FROM audit_logs WHERE action = 'agent.revoke' AND resourceId = ${m1b.id}`), 10);
