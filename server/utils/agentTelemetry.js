@@ -26,16 +26,31 @@ const computeState = (lastSeenAt) => {
 };
 
 // Record a state transition (idempotent: same state does not append a row).
+// Per-agent serialization: parallel heartbeats must not race the
+// last-state check and append duplicate transition rows.
+const transitionQueues = new Map();
+const enqueueTransition = (agentId, fn) => {
+    const prev = transitionQueues.get(agentId) || Promise.resolve();
+    const next = prev.then(fn, fn);
+    transitionQueues.set(agentId, next.catch(() => {}));
+    next.finally(() => { if (transitionQueues.get(agentId) === next) transitionQueues.delete(agentId); });
+    return next;
+};
+
+const writeTransition = async (agent, newState, reason) => {
+    const last = await AgentStateHistory.findOne({
+        where: { agentId: agent.id }, order: [["createdAt", "DESC"], ["id", "DESC"]],
+    });
+    if (last && last.state === newState) return null;
+    return AgentStateHistory.create({
+        agentId: agent.id, organizationId: agent.organizationId,
+        state: newState, reason: reason || null, agentVersion: agent.agentVersion || null,
+    });
+};
+
 const recordTransition = async (agent, newState, reason) => {
     try {
-        const last = await AgentStateHistory.findOne({
-            where: { agentId: agent.id }, order: [["createdAt", "DESC"], ["id", "DESC"]],
-        });
-        if (last && last.state === newState) return null;
-        return AgentStateHistory.create({
-            agentId: agent.id, organizationId: agent.organizationId,
-            state: newState, reason: reason || null, agentVersion: agent.agentVersion || null,
-        });
+        return await enqueueTransition(agent.id, () => writeTransition(agent, newState, reason));
     } catch (e) {
         logger.error("agent telemetry transition failed", { agentId: agent.id, error: e.message });
         return null;
