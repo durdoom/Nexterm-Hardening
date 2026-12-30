@@ -213,7 +213,7 @@ const verifyRecordingIntegrity = async (id) => {
         logger.error("Recording integrity manifest unreadable", { id, error: e.message });
         return { verified: false, error: "manifest_unreadable" };
     }
-    if (manifest?.algorithm !== "sha256" || typeof manifest.digest !== "string" || manifest.digest.length !== 64)
+    if (manifest?.algorithm !== "sha256" || typeof manifest.digest !== "string" || !/^[0-9a-f]{64}$/i.test(manifest.digest))
         return { verified: false, error: "manifest_malformed" };
     try {
         const hash = require("crypto").createHash("sha256");
@@ -229,10 +229,12 @@ const verifyRecordingIntegrity = async (id) => {
             for await (const chunk of src) { size += chunk.length; yield chunk; }
         }, hash);
         const actual = hash.digest("hex");
+        const expected = manifest.digest.toLowerCase();
+        const match = actual === expected;
         return {
-            verified: actual === manifest.digest,
-            expected: manifest.digest, actual, size,
-            ...(actual === manifest.digest ? {} : { error: "digest_mismatch" }),
+            verified: match,
+            expected, actual, size,
+            ...(match ? {} : { error: "digest_mismatch" }),
         };
     } catch (e) {
         logger.error("Recording integrity verification failed", { id, error: e.message });
