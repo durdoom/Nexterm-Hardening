@@ -1,0 +1,74 @@
+const Agent = require("../models/Agent");
+const AgentStateHistory = require("../models/AgentStateHistory");
+const logger = require("./logger");
+
+// Agent Telemetry & Health (ATE-1).
+// Computed health state derived from lastSeenAt + optional version expectation.
+// Thresholds are env-tunable; defaults suit a 30s heartbeat cadence.
+const ONLINE_AFTER_MS = parseInt(process.env.AGENT_TELEMETRY_ONLINE_MS || "90000", 10);   // seen within 1.5x heartbeat window
+const DEGRADED_AFTER_MS = parseInt(process.env.AGENT_TELEMETRY_DEGRADED_MS || "300000", 10); // stale but not yet offline
+
+// SQLite raw rows carry UTC datetimes without a TZ suffix; JS Date would
+// parse them as local time. Normalize: bare "YYYY-MM-DD[ T]HH:MM:SS" => UTC.
+const parseSeen = (v) => {
+    if (v instanceof Date) return v.getTime();
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(v))
+        return new Date(v.replace(" ", "T") + "Z").getTime();
+    return new Date(v).getTime();
+};
+
+const computeState = (lastSeenAt) => {
+    if (!lastSeenAt) return "offline";
+    const age = Date.now() - parseSeen(lastSeenAt);
+    if (age <= ONLINE_AFTER_MS) return "online";
+    if (age <= DEGRADED_AFTER_MS) return "degraded";
+    return "offline";
+};
+
+// Record a state transition (idempotent: same state does not append a row).
+const recordTransition = async (agent, newState, reason) => {
+    try {
+        const last = await AgentStateHistory.findOne({
+            where: { agentId: agent.id }, order: [["createdAt", "DESC"], ["id", "DESC"]],
+        });
+        if (last && last.state === newState) return null;
+        return AgentStateHistory.create({
+            agentId: agent.id, organizationId: agent.organizationId,
+            state: newState, reason: reason || null, agentVersion: agent.agentVersion || null,
+        });
+    } catch (e) {
+        logger.error("agent telemetry transition failed", { agentId: agent.id, error: e.message });
+        return null;
+    }
+};
+
+// Compute + persist transitions for one agent row (plain object or model).
+// reason "heartbeat"|"sweep" persists a transition; "list"/"telemetry" are read-only.
+const evaluateAgent = async (agent, reason = "heartbeat") => {
+    const state = computeState(agent.lastSeenAt);
+    if (agent.status === "enrolled" && (reason === "heartbeat" || reason === "sweep"))
+        await recordTransition(agent, state, reason);
+    return { ...agent, health: state, lastSeenAgeSeconds: agent.lastSeenAt ? Math.floor((Date.now() - parseSeen(agent.lastSeenAt)) / 1000) : null };
+};
+
+// Sweep: called from the status checker cadence; evaluates all enrolled agents
+// and appends history rows for silent transitions (e.g. online -> offline).
+const sweepAgentStates = async () => {
+    try {
+        const agents = await Agent.findAll({ where: { status: "enrolled" } });
+        for (const agent of agents) {
+            const state = computeState(agent.lastSeenAt);
+            await recordTransition(agent, state, state === "online" ? "heartbeat" : "stale");
+        }
+    } catch (e) {
+        logger.error("agent telemetry sweep failed", { error: e.message });
+    }
+};
+
+const start = (intervalMs) => {
+    const iv = setInterval(sweepAgentStates, intervalMs || 60000);
+    iv.unref();
+    return iv;
+};
+
+module.exports = { computeState, evaluateAgent, sweepAgentStates, start, ONLINE_AFTER_MS, DEGRADED_AFTER_MS };

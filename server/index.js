@@ -102,6 +102,7 @@ db.authenticate()
         logger.system(`Successfully connected to database ${process.env.DB_TYPE === "mysql" ? "server" : "file"}`);
 
         const migrationRunner = new MigrationRunner();
+    require("./utils/agentTelemetry").start(parseInt(process.env.AGENT_TELEMETRY_SWEEP_MS || "60000", 10));
         await migrationRunner.runMigrations();
 
         await ensureInternalProvider();
