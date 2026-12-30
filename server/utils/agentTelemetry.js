@@ -68,6 +68,24 @@ const evaluateAgent = async (agent, reason = "heartbeat") => {
 
 // Sweep: called from the status checker cadence; evaluates all enrolled agents
 // and appends history rows for silent transitions (e.g. online -> offline).
+// Retention: cap history rows per agent (env-tunable). Runs as part of sweep.
+const HISTORY_PER_AGENT_LIMIT = parseInt(process.env.AGENT_TELEMETRY_HISTORY_LIMIT || "1000", 10);
+const pruneHistory = async () => {
+    if (!HISTORY_PER_AGENT_LIMIT || HISTORY_PER_AGENT_LIMIT <= 0) return;
+    const agents = await Agent.findAll({ where: { status: "enrolled" }, attributes: ["id"] });
+    for (const { id } of agents) {
+        const cnt = await AgentStateHistory.count({ where: { agentId: id } });
+        const excess = cnt - HISTORY_PER_AGENT_LIMIT;
+        if (excess > 0) {
+            const oldest = await AgentStateHistory.findAll({
+                where: { agentId: id }, order: [["createdAt", "ASC"], ["id", "ASC"]],
+                limit: excess, attributes: ["id"],
+            });
+            if (oldest.length) await AgentStateHistory.destroy({ where: { id: oldest.map((r) => r.id) } });
+        }
+    }
+};
+
 const sweepAgentStates = async () => {
     try {
         const agents = await Agent.findAll({ where: { status: "enrolled" } });
@@ -75,6 +93,7 @@ const sweepAgentStates = async () => {
             const state = computeState(agent.lastSeenAt);
             await recordTransition(agent, state, state === "online" ? "heartbeat" : "stale");
         }
+        await pruneHistory();
     } catch (e) {
         logger.error("agent telemetry sweep failed", { error: e.message });
     }
