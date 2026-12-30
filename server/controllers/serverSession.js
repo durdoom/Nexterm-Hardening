@@ -121,11 +121,13 @@ const createSession = async ({
         return { code: 400, message: "Direct connections are not supported for Proxmox entries" };
     }
 
+    let watermarkEnabled = false;
     if (entry.organizationId) {
         const auditSettings = await getOrganizationAuditSettingsInternal(entry.organizationId);
         if (auditSettings?.requireConnectionReason && !connectionReason) {
             return CONNECTION_REASON_REQUIRED;
         }
+        watermarkEnabled = auditSettings?.enableWatermark === true;
     }
 
     const result = await resolveIdentity(entry, identityId, directIdentity, accountId);
@@ -194,7 +196,7 @@ const createSession = async ({
 
     startConnection(session.sessionId, accountId);
 
-    return { sessionId: session.sessionId, connectionGeneration: session.connectionGeneration };
+    return { sessionId: session.sessionId, connectionGeneration: session.connectionGeneration, watermark: watermarkEnabled };
 };
 
 const startConnection = (sessionId, accountId) => {

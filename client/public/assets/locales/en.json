@@ -889,7 +889,9 @@
         "messages": {
           "updated": "Audit settings updated successfully",
           "updateFailed": "Failed to update audit settings"
-        }
+        },
+        "watermarkLabel": "Session watermark",
+        "watermarkDescription": "Overlay the connecting user identity on active sessions"
       },
       "pendingInvitations": "Pending Invitations",
       "invitedBy": "Invited by: {{name}}",

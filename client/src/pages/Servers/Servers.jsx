@@ -405,6 +405,7 @@ export const Servers = () => {
                 scriptId: scriptId || undefined,
                 scriptName: scriptName || undefined,
                 reconnectKey,
+                watermark: session.watermark === true,
                 connectionGeneration: session.connectionGeneration ?? 0,
                 connectionVersion: reconnectSessionId ? (existingSession?.connectionVersion || 0) + 1 : 0,
             };
@@ -660,6 +661,7 @@ export const Servers = () => {
                 identity: originalSession.identity,
                 id: session.sessionId,
                 type: "terminal",
+                watermark: session.watermark === true,
                 organizationId: originalSession.organizationId,
                 organizationName: originalSession.organizationName,
             };

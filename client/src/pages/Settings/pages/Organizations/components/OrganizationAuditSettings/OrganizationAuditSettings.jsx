@@ -157,6 +157,21 @@ export const OrganizationAuditSettings = ({ organizationId, isOwner, onClose }) 
 
                         <div className="setting-item">
                             <div className="setting-info">
+                                <span className="setting-label">{t("settings.organizations.auditSettings.watermarkLabel")}</span>
+                                <span className="setting-description">
+                                    {t("settings.organizations.auditSettings.watermarkDescription")}
+                                </span>
+                            </div>
+                            <ToggleSwitch
+                                id="enableWatermark"
+                                checked={settings.enableWatermark}
+                                onChange={(value) => handleSettingChange("enableWatermark", value)}
+                                disabled={!isOwner}
+                            />
+                        </div>
+
+                        <div className="setting-item">
+                            <div className="setting-info">
                                 <span className="setting-label">{t("settings.organizations.auditSettings.identityManagementLabel")}</span>
                                 <span className="setting-description">
                                     {t("settings.organizations.auditSettings.identityManagementDescription")}
