@@ -1797,7 +1797,13 @@
         "revokeFailed": "Failed to revoke agent",
         "regenerateFailed": "Failed to regenerate code"
       },
-      "organization": "Organization"
+      "organization": "Organization",
+      "health": {
+        "online": "Online",
+        "degraded": "Degraded",
+        "offline": "Offline"
+      },
+      "lastSeenAge": "{{seconds}}s ago"
     }
   },
   "tunnel": {
