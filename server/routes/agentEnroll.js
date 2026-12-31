@@ -2,6 +2,7 @@ const express = require("express");
 const { Router } = require("express");
 const rateLimit = require("express-rate-limit");
 const { enrollByCode, authenticateAgent } = require("../controllers/agent");
+const Agent = require("../models/Agent");
 const { logAgentEvent } = require("../controllers/agent");
 
 const app = Router();
@@ -80,7 +81,16 @@ app.post("/enroll", enrollRateLimiter, async (req, res) => {
 });
 
 app.post("/heartbeat", agentAuth, async (req, res) => {
-    res.json({ success: true, agentId: req.agent.id, status: req.agent.status });
+    const { evaluateAgent } = require("../utils/agentTelemetry");
+    const { hostname, os, agentVersion } = req.body || {};
+    const patch = { lastSeenAt: new Date() };
+    if (typeof hostname === "string" && hostname.trim()) patch.hostname = hostname.trim().slice(0, 255);
+    if (typeof os === "string" && os.trim()) patch.os = os.trim().slice(0, 64);
+    if (typeof agentVersion === "string" && agentVersion.trim()) patch.agentVersion = agentVersion.trim().slice(0, 32);
+    await Agent.update(patch, { where: { id: req.agent.id } });
+    const fresh = await Agent.findByPk(req.agent.id, { raw: true });
+    const telemetry = await evaluateAgent(fresh, "heartbeat");
+    res.json({ success: true, agentId: req.agent.id, status: req.agent.status, health: telemetry.health });
 });
 
 module.exports = app;
