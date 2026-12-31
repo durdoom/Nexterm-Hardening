@@ -128,7 +128,11 @@ const cleanupOrphanedRecordings = async () => {
 const compressUnfinishedRecordings = async () => {
     if (!fs.existsSync(RECORDINGS_DIR)) return;
     for (const file of fs.readdirSync(RECORDINGS_DIR)) {
-        if (!/^\d+$/.test(file)) continue;
+        // Raw recordings are written as "<auditLogId>.<type>" (e.g. 2843.cast);
+        // legacy crash leftovers may lack the extension ("2843"). The previous
+        // /^\d+$/ filter matched neither, making this recovery path dead code.
+        const m = file.match(/^(\d+)(?:\.(cast|nxrec))?$/);
+        if (!m) continue;
         const rawPath = path.join(RECORDINGS_DIR, file);
         try {
             const buf = Buffer.alloc(NXREC_MAGIC.length);
@@ -179,5 +183,5 @@ const stop = () => {
 module.exports = {
     RECORDINGS_DIR, ensureRecordingsDir, getRecordingPath,
     compressRecording, getRecordingInfo, deleteRecording,
-    getRetentionDays, isRecordingEnabled, cleanupOldRecordings, start, stop,
+    getRetentionDays, isRecordingEnabled, cleanupOldRecordings, compressUnfinishedRecordings, start, stop,
 };
