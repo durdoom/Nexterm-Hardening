@@ -28,7 +28,7 @@ const logger = require("../../utils/logger");
 const packageJson = require("../../../package.json");
 const { findByToken, updateLastConnected } = require("../../controllers/engine");
 const { sendFrame, createFrameParser } = require("./frameProtocol");
-const { RECORDINGS_DIR, ensureRecordingsDir, compressRecording, getRecordingPath } = require("../../utils/recordingService");
+const { RECORDINGS_DIR, ensureRecordingsDir, compressRecording, getRecordingPath, writeManifestAtomic } = require("../../utils/recordingService");
 const AuditLog = require("../../models/AuditLog");
 const { UntrustedHostError } = require("../../utils/hostTrust");
 
@@ -690,11 +690,21 @@ class ControlPlaneServer extends EventEmitter {
             }
 
             try {
+                // RE-1 G2/R2: integrity manifest - streamed sha256 of the RAW upload,
+                // atomic tmp+rename write. Failure flags the recording integrityFailed
+                // (no silent weakening: playback reports verified:null for manifestless).
+                let manifestOk = false;
+                try {
+                    await writeManifestAtomic(auditLogId, STREAM_RECORDING_TYPE, rawPath);
+                    manifestOk = true;
+                } catch (digestErr) {
+                    logger.error("Failed to write recording integrity manifest", { sessionId, auditLogId, error: digestErr.message });
+                }
                 await compressRecording(rawPath, getRecordingPath(auditLogId, STREAM_RECORDING_TYPE, true));
                 const log = await AuditLog.findByPk(auditLogId);
                 if (log) {
                     await AuditLog.update(
-                        { details: { ...log.details, hasRecording: true, recordingType: STREAM_RECORDING_TYPE } },
+                        { details: { ...log.details, hasRecording: true, recordingType: STREAM_RECORDING_TYPE, integrityFailed: !manifestOk } },
                         { where: { id: auditLogId } }
                     );
                 }
