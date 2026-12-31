@@ -186,7 +186,7 @@ flowchart TB
     SM --> AUD
     AS --- DB
     AS -- "session open/close" --> CP
-    CP -- "persistent connection" --> ENG
+    CP -- "persistent conn" --> ENG
     ENG --> P1["SSH"]
     ENG --> P2["RDP / VNC"]
     ENG --> P3["SFTP"]
