@@ -43,15 +43,22 @@ const compressRecording = async (src, dest) => {
 };
 
 const getRecordingInfo = (id) => {
-    for (const type of PLAYABLE_TYPES) {
-        const p = getRecordingPath(id, type, true);
-        if (fs.existsSync(p)) return { exists: true, type, path: p };
+    // R2 fix: integrity manifests (.sha256[.gz]) are NOT recordings and must never
+    // be matched by the fallback discovery. Known types are checked first (gz),
+    // then known types raw (uncompressed, before compressUnfinishedRecordings runs),
+    // then the legacy pattern fallback - excluding manifest and temp files.
+    for (const compressed of [true, false]) {
+        for (const type of PLAYABLE_TYPES) {
+            const p = getRecordingPath(id, type, compressed);
+            if (fs.existsSync(p)) return { exists: true, type, path: p };
+        }
     }
     const escapedId = String(id).replace(/[^0-9]/g, "");
     const pattern = new RegExp(`^${escapedId}\\.([a-z0-9]+)\\.gz$`);
     for (const file of listRecordingFiles(id)) {
+        if (file.startsWith(`${id}.sha256`) || file.includes(".tmp-")) continue;
         const match = pattern.exec(file);
-        if (match) return { exists: true, type: match[1], path: path.join(RECORDINGS_DIR, file) };
+        if (match && PLAYABLE_TYPES.includes(match[1])) return { exists: true, type: match[1], path: path.join(RECORDINGS_DIR, file) };
     }
     return { exists: false, type: null, path: null };
 };
@@ -128,7 +135,11 @@ const cleanupOrphanedRecordings = async () => {
 const compressUnfinishedRecordings = async () => {
     if (!fs.existsSync(RECORDINGS_DIR)) return;
     for (const file of fs.readdirSync(RECORDINGS_DIR)) {
-        if (!/^\d+$/.test(file)) continue;
+        // Raw recordings are written as "<auditLogId>.<type>" (e.g. 2843.cast);
+        // legacy crash leftovers may lack the extension ("2843"). The previous
+        // /^\d+$/ filter matched neither, making this recovery path dead code.
+        const m = file.match(/^(\d+)(?:\.(cast|nxrec))?$/);
+        if (!m) continue;
         const rawPath = path.join(RECORDINGS_DIR, file);
         try {
             const buf = Buffer.alloc(NXREC_MAGIC.length);
@@ -138,8 +149,22 @@ const compressUnfinishedRecordings = async () => {
             const head = buf.toString("latin1");
             const type = head.startsWith("{") ? "cast" : head === NXREC_MAGIC ? "nxrec" : null;
             if (!type) continue;
-            await compressRecording(rawPath, getRecordingPath(parseInt(file, 10), type, true));
-            logger.info(`Compressed unfinished recording`, { auditLogId: file, type });
+            const auditLogId = parseInt(file, 10);
+            const dest = getRecordingPath(auditLogId, type, true);
+            const compressed = await compressRecording(rawPath, dest);
+            if (!compressed) {
+                logger.warn("Failed to compress unfinished recording, will retry on next startup", { auditLogId, type });
+                continue;
+            }
+            // ORR-3: an interrupted recording (server crash before teardown) must be
+            // visible in playback but flagged as untrusted: mark hasRecording so
+            // retention applies, integrityFailed so playback reports verified:null.
+            const log = await AuditLog.findByPk(auditLogId);
+            if (log) {
+                const details = log.details || {};
+                await AuditLog.update({ details: { ...details, hasRecording: true, recordingType: type, integrityFailed: true, recoveredAt: new Date().toISOString() } }, { where: { id: auditLogId } });
+            }
+            logger.info(`Recovered unfinished recording`, { auditLogId, type, marked: Boolean(log) });
         } catch {}
     }
 };
@@ -162,8 +187,82 @@ const stop = () => {
     logger.system("Recording service stopped");
 };
 
+// RE-1 G2/R2: streaming sha256 of a RAW recording file (constant memory, no full readFileSync).
+const hashRawRecording = async (rawPath) => {
+    const hash = require("crypto").createHash("sha256");
+    await pipeline(fs.createReadStream(rawPath), hash);
+    return hash.digest("hex");
+};
+
+// RE-1 G2/R2: atomic manifest write - digest first (streamed), then temp file + rename,
+// so a crash can never leave a partial manifest. Throws on failure: callers must
+// treat a failed manifest as a failed finalization (integrity control must not silently weaken).
+const writeManifestAtomic = async (auditLogId, type, rawPath) => {
+    const digest = await hashRawRecording(rawPath);
+    const { size } = fs.statSync(rawPath);
+    const manifest = JSON.stringify({
+        algorithm: "sha256", digest, size, type,
+        finalizedAt: new Date().toISOString(),
+    }) + "\n";
+    const finalPath = getRecordingPath(auditLogId, "sha256", true);
+    const tmpPath = `${finalPath}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tmpPath, manifest);
+    fs.renameSync(tmpPath, finalPath);
+    return digest;
+};
+
+// RE-1 G2: verify the stored recording against its sha256 manifest (if present).
+// Semantics (both cast and nxrec):
+//   null  - no recording, or legacy recording without a manifest
+//   false - manifest exists but unreadable/corrupt, malformed, or digest mismatch
+//   true  - streamed digest matches the manifest
+const verifyRecordingIntegrity = async (id) => {
+    const info = getRecordingInfo(id);
+    if (!info.exists) return { verified: null };
+    const manifestPath = getRecordingPath(id, "sha256", true);
+    if (!fs.existsSync(manifestPath)) return { verified: null };
+    let manifest;
+    try {
+        const manifestBuf = fs.readFileSync(manifestPath);
+        manifest = manifestBuf[0] === 0x7b
+            ? JSON.parse(manifestBuf.toString("utf8"))
+            : JSON.parse(zlib.gunzipSync(manifestBuf).toString("utf8"));
+    } catch (e) {
+        logger.error("Recording integrity manifest unreadable", { id, error: e.message });
+        return { verified: false, error: "manifest_unreadable" };
+    }
+    if (manifest?.algorithm !== "sha256" || typeof manifest.digest !== "string" || !/^[0-9a-f]{64}$/i.test(manifest.digest))
+        return { verified: false, error: "manifest_malformed" };
+    try {
+        const hash = require("crypto").createHash("sha256");
+        let size = 0;
+        // Raw (not yet compressed) recordings are hashed as-is; gz ones are decompressed first.
+        const first = Buffer.alloc(2);
+        const fd = fs.openSync(info.path, "r");
+        fs.readSync(fd, first, 0, 2, 0);
+        fs.closeSync(fd);
+        const isGzip = first[0] === 0x1f && first[1] === 0x8b;
+        const streams = [fs.createReadStream(info.path), ...(isGzip ? [zlib.createGunzip()] : [])];
+        await pipeline(...streams, async function* (src) {
+            for await (const chunk of src) { size += chunk.length; yield chunk; }
+        }, hash);
+        const actual = hash.digest("hex");
+        const expected = manifest.digest.toLowerCase();
+        const match = actual === expected;
+        return {
+            verified: match,
+            expected, actual, size,
+            ...(match ? {} : { error: "digest_mismatch" }),
+        };
+    } catch (e) {
+        logger.error("Recording integrity verification failed", { id, error: e.message });
+        return { verified: false, error: e.message };
+    }
+};
+
 module.exports = {
     RECORDINGS_DIR, ensureRecordingsDir, getRecordingPath,
     compressRecording, getRecordingInfo, deleteRecording,
-    getRetentionDays, isRecordingEnabled, cleanupOldRecordings, start, stop,
+    getRetentionDays, isRecordingEnabled, cleanupOldRecordings, compressUnfinishedRecordings, start, stop,
+    verifyRecordingIntegrity, writeManifestAtomic,
 };

@@ -99,6 +99,10 @@ const resolveAssistOwner = async (entry, requesterId) => {
 const requestAssist = async ({ requesterId, entry, organizationId, reason, ipAddress, userAgent }) => {
     ensureTimer();
     const assistId = crypto.randomBytes(12).toString("base64url");
+    // RA-hardening R2: one live request per requester per entry — prevents pending spam
+    const live = [...assists.values()].find(a =>
+        a.requesterId === requesterId && a.entryId === entry.id && (a.status === "pending" || a.status === "active"));
+    if (live) return { code: 409, message: live.status === "pending" ? "Assistance request already pending" : "Assistance session already active" };
     const resolved = await resolveAssistOwner(entry, requesterId);
     if (resolved && resolved.ambiguous) return { code: 409, message: "Multiple account grants on this entry; assist target is ambiguous" };
     const ownerId = resolved;
@@ -117,6 +121,15 @@ const requestAssist = async ({ requesterId, entry, organizationId, reason, ipAdd
         ipAddress, userAgent,
     });
     return { assistId, consentExpiresIn: CONSENT_TTL_MS / 1000 };
+};
+
+const cancelAssist = ({ assistId, requesterId }) => {
+    const a = assists.get(assistId);
+    if (!a || a.requesterId !== requesterId) return { code: 404, message: "Assist request not found" };
+    if (a.status !== "pending") return { code: 409, message: `Request is ${a.status}` };
+    a.status = "cancelled";
+    a.decidedAt = Date.now();
+    return { assistId, status: "cancelled" };
 };
 
 const revokeAssist = async ({ assistId, ownerId }) => {
@@ -194,4 +207,4 @@ const checkAssistJoin = (accountId, assistId) => {
     return { targetSessionId: a.targetSessionId, entryId: a.entryId, assistId, ownerId: a.ownerId };
 };
 
-module.exports = { requestAssist, getPendingForOwner, getActiveForOwner, decideAssist, revokeAssist, checkActive, getState, checkAssistJoin, registerAssistSocket, unregisterAssistSocket, closeAssistSockets, ASSIST_TICKET_TTL_MS, CONSENT_TTL_MS };
+module.exports = { cancelAssist, requestAssist, getPendingForOwner, getActiveForOwner, decideAssist, revokeAssist, checkActive, getState, checkAssistJoin, registerAssistSocket, unregisterAssistSocket, closeAssistSockets, ASSIST_TICKET_TTL_MS, CONSENT_TTL_MS };

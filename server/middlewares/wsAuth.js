@@ -297,6 +297,28 @@ module.exports = async (ws, req) => {
 
     await applyEffectiveEntryConfig(entry);
 
+    // RA-hardening W-1: assist ticket joins must carry the shared-session flags, otherwise
+    // term.js treats the viewer as a first-class owner (createWriteGuard -> () => true,
+    // addWebSocket kind "owner") and the read-only guarantee is bypassed.
+    if (baseAuth.assistScope) {
+        return {
+            entry,
+            integration,
+            identity,
+            user,
+            session,
+            serverSession,
+            isShared: true,
+            isAssistJoin: true,
+            shareWritable: false,
+            assistScope: baseAuth.assistScope,
+            containerId: containerId || "0",
+            connectionReason: connectionReason || null,
+            ipAddress: req.ip || req.socket?.remoteAddress || 'unknown',
+            userAgent: req.headers['user-agent'] || 'unknown',
+        };
+    }
+
     return {
         entry,
         integration,

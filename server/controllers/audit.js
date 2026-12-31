@@ -10,7 +10,7 @@ const { hasOrganizationPermission } = require("../utils/permission");
 const { Permission } = require("../permissions/registry");
 const { Op } = require("sequelize");
 const logger = require("../utils/logger");
-const { getRecordingInfo } = require("../utils/recordingService");
+const { getRecordingInfo, verifyRecordingIntegrity } = require("../utils/recordingService");
 const { normalizeIp } = require("../utils/ip");
 
 const RESOURCE_CONFIG = {
@@ -85,6 +85,9 @@ const AUDIT_ACTIONS = {
     ORG_SESSION_ADMIN_DISCONNECT_REQUESTED: "org.session_admin_disconnect_requested",
     ORG_SESSION_ADMIN_DISCONNECT: "org.session_admin_disconnect",
     ORG_SESSION_ADMIN_DISCONNECT_RESULT: "org.session_admin_disconnect_result",
+
+    // Session Recording (RE-1)
+    RECORDING_ACCESS: "org.recording_access",
 };
 
 const RESOURCE_TYPES = {
@@ -476,17 +479,52 @@ module.exports.getRecording = async (accountId, auditLogId) => {
         const auditLog = await AuditLog.findByPk(auditLogId);
         if (!auditLog) return { code: 404, message: "Audit log not found" };
 
+        let allowed = true;
         if (auditLog.organizationId) {
-            if (!(await hasOrganizationPermission(accountId, auditLog.organizationId, Permission.ORG_AUDIT_RECORDINGS)))
-                return { code: 403, message: "You don't have access to this recording" };
-        } else if (auditLog.accountId !== accountId) {
-            return { code: 403, message: "You don't have access to this recording" };
+            allowed = await hasOrganizationPermission(accountId, auditLog.organizationId, Permission.ORG_AUDIT_RECORDINGS);
+        } else {
+            allowed = auditLog.accountId === accountId;
         }
 
         const recordingInfo = getRecordingInfo(auditLogId);
-        if (!recordingInfo.exists) return { code: 404, message: "Recording not found" };
+        const exists = recordingInfo.exists;
 
-        return { type: recordingInfo.type, path: recordingInfo.path };
+        // RE-1 G1: every recording access attempt (allowed or denied) is audited.
+        // Allowed downloads use mandatory audit: if the record cannot be written,
+        // the download is refused. Denials are best-effort logged (a denied access
+        // must stay denied even if the audit write itself fails).
+        const accessAction = AUDIT_ACTIONS.RECORDING_ACCESS || "org.recording_access";
+        const accessDetails = {
+            recordingType: exists ? recordingInfo.type : null,
+            outcome: !allowed ? "denied" : exists ? "downloaded" : "not_found",
+            targetAuditLogId: auditLogId,
+        };
+        if (allowed && exists) {
+            await createMandatoryAuditLog({
+                accountId,
+                organizationId: auditLog.organizationId,
+                action: accessAction,
+                resource: RESOURCE_TYPES.ENTRY,
+                resourceId: auditLog.resourceId,
+                details: accessDetails,
+            });
+        } else {
+            await createAuditLog({
+                accountId,
+                organizationId: auditLog.organizationId,
+                action: accessAction,
+                resource: RESOURCE_TYPES.ENTRY,
+                resourceId: auditLog.resourceId,
+                details: accessDetails,
+            });
+        }
+
+        if (!allowed) return { code: 403, message: "You don't have access to this recording" };
+        if (!exists) return { code: 404, message: "Recording not found" };
+
+        // RE-1 G2: integrity verification at playback (null = legacy, no manifest)
+        const integrity = await verifyRecordingIntegrity(auditLogId);
+        return { type: recordingInfo.type, path: recordingInfo.path, integrity };
     } catch (error) {
         logger.error("Error getting recording", { error: error.message, auditLogId });
         return { code: 500, message: "Failed to retrieve recording" };
