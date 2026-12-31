@@ -196,7 +196,7 @@ db.authenticate()
         }
     });
 
-process.on("SIGINT", async () => {
+const shutdown = async () => {
     logger.system("Shutting down server");
 
     monitoringService.stop();
@@ -213,4 +213,7 @@ process.on("SIGINT", async () => {
     await db.close();
 
     process.exit(0);
-});
+};
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
