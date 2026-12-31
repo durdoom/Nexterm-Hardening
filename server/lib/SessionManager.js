@@ -50,6 +50,7 @@ module.exports.create = ({
     origin = null,
     apiKeyId = null,
     watchable = true,
+    watermark = false,
 }) => {
     const session = {
         sessionId, accountId, entryId, configuration, connectionReason,
@@ -58,6 +59,7 @@ module.exports.create = ({
         origin: origin || null,
         apiKeyId: apiKeyId || null,
         watchable: watchable !== false,
+        watermark: Boolean(watermark),
         isHibernated: false,
         createdAt: new Date(),
         lastActivity: new Date(),

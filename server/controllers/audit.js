@@ -197,6 +197,7 @@ const getOrgAuditSettings = async (organizationId) => {
         enableFolderManagementAudit: true,
         enableScriptExecutionAudit: true,
         enableAgentOperationAudit: true,
+        enableWatermark: true,
     };
 
     if (!org?.auditSettings) return defaults;
@@ -437,7 +438,8 @@ module.exports.updateOrganizationAuditSettings = async (accountId, organizationI
             return { code: 403, message: "You don't have permission to update audit settings" };
 
         const currentSettings = await getOrgAuditSettings(organizationId);
-        const updatedSettings = { ...currentSettings, ...settings };
+        const sanitized = typeof settings.enableWatermark === "boolean" ? { ...settings, enableWatermark: settings.enableWatermark } : settings;
+        const updatedSettings = { ...currentSettings, ...sanitized };
 
         await Organization.update({ auditSettings: updatedSettings }, { where: { id: organizationId } });
         return updatedSettings;

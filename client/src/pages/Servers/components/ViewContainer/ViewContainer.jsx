@@ -1,11 +1,13 @@
 import "./styles.sass";
 import ServerTabs from "./components/ServerTabs";
 import SessionDropZone from "./components/SessionDropZone";
-import { useState, useRef, useCallback, useEffect, useMemo, lazy, Suspense } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo, lazy, Suspense, useContext } from "react";
 import { createPortal } from "react-dom";
 import { useDragLayer } from "react-dnd";
 import { collectLeaves, computeGeometry, findNodeById } from "./utils/layoutTree.js";
 import StreamRenderer from "@/pages/Servers/components/ViewContainer/renderer/StreamRenderer.jsx";
+import { WatermarkOverlay } from "@/common/components/WatermarkOverlay";
+import { UserContext } from "@/common/contexts/UserContext";
 import TrustPrompt from "@/pages/Servers/components/ViewContainer/renderer/components/TrustPrompt";
 import { useTauriWindow } from "@/common/hooks/useTauriWindow.js";
 import { useBodyClass } from "@/common/hooks/useBodyClass.js";
@@ -425,6 +427,8 @@ export const ViewContainer = ({
         return { position: "absolute", left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: 1 };
     };
 
+    const { user } = useContext(UserContext);
+
     const renderAllSessions = () => activeSessions.map(session => {
         if (!session?.server) return null;
         const isVisible = tree ? leafBySession.has(session.id) : session.id === activeSessionId;
@@ -435,6 +439,7 @@ export const ViewContainer = ({
                  onClick={() => !isActive && focusSession(session.id)}
                  style={getSessionStyle(session)}>
                 <Suspense fallback={null}>{renderRenderer(session)}</Suspense>
+                <WatermarkOverlay enabled={session.watermark} label={user?.username || ""} />
             </div>
         );
     });
