@@ -172,7 +172,7 @@ const authenticateWebSocket = async (ws, query) => {
 }
 
 
-const authenticateTicket = async (ws, query, reqPath) => {
+const authenticateTicket = async (ws, query, reqPath, opts = {}) => {
     const { ticket } = query;
     if (!ticket) return null;
 
@@ -223,7 +223,10 @@ const authenticateTicket = async (ws, query, reqPath) => {
     }
 
     let entry = null;
-    if (!entryIdToCheck) return ws.close(4002, "You need to provide the entryId or sessionId"), null;
+    if (!entryIdToCheck) {
+        if (opts.allowNoEntry) return { session, user, entry: null, serverSession: null, assistScope: null };
+        return ws.close(4002, "You need to provide the entryId or sessionId"), null;
+    }
     if (entryIdToCheck) {
         entry = await Entry.findByPk(entryIdToCheck, { attributes: SHARED_ENTRY_ATTRIBUTES });
         if (!entry) return ws.close(4005, "Entry not found"), null;
@@ -312,4 +315,5 @@ module.exports = async (ws, req) => {
 };
 
 module.exports.authenticateWebSocket = authenticateWebSocket;
+module.exports.authenticateTicket = authenticateTicket;
 module.exports.authenticateToken = authenticateToken;

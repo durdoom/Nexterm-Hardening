@@ -187,6 +187,7 @@ const createSession = async ({
         origin,
         apiKeyId,
         watchable: !automated || isWatchableAutomatedSession(entry, configuration),
+        watermark: watermarkEnabled,
     });
 
     if (broadcast) {
@@ -389,6 +390,7 @@ const getSessions = async (accountId, tabId = null, browserId = null) => {
             origin: session.origin || null,
             trustChallenge: session.trustChallenge?.view || null,
             established: Boolean(session.masterConnection),
+            watermark: session.watermark === true,
         };
     });
 };

@@ -189,6 +189,7 @@ export const Servers = () => {
                 origin: session.origin || null,
                 trustChallenge: session.trustChallenge || null,
                 established: session.established === true,
+                watermark: session.watermark === true,
             };
         }).filter(Boolean);
 
