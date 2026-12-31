@@ -135,7 +135,11 @@ const cleanupOrphanedRecordings = async () => {
 const compressUnfinishedRecordings = async () => {
     if (!fs.existsSync(RECORDINGS_DIR)) return;
     for (const file of fs.readdirSync(RECORDINGS_DIR)) {
-        if (!/^\d+$/.test(file)) continue;
+        // Raw recordings are written as "<auditLogId>.<type>" (e.g. 2843.cast);
+        // legacy crash leftovers may lack the extension ("2843"). The previous
+        // /^\d+$/ filter matched neither, making this recovery path dead code.
+        const m = file.match(/^(\d+)(?:\.(cast|nxrec))?$/);
+        if (!m) continue;
         const rawPath = path.join(RECORDINGS_DIR, file);
         try {
             const buf = Buffer.alloc(NXREC_MAGIC.length);
@@ -145,8 +149,22 @@ const compressUnfinishedRecordings = async () => {
             const head = buf.toString("latin1");
             const type = head.startsWith("{") ? "cast" : head === NXREC_MAGIC ? "nxrec" : null;
             if (!type) continue;
-            await compressRecording(rawPath, getRecordingPath(parseInt(file, 10), type, true));
-            logger.info(`Compressed unfinished recording`, { auditLogId: file, type });
+            const auditLogId = parseInt(file, 10);
+            const dest = getRecordingPath(auditLogId, type, true);
+            const compressed = await compressRecording(rawPath, dest);
+            if (!compressed) {
+                logger.warn("Failed to compress unfinished recording, will retry on next startup", { auditLogId, type });
+                continue;
+            }
+            // ORR-3: an interrupted recording (server crash before teardown) must be
+            // visible in playback but flagged as untrusted: mark hasRecording so
+            // retention applies, integrityFailed so playback reports verified:null.
+            const log = await AuditLog.findByPk(auditLogId);
+            if (log) {
+                const details = log.details || {};
+                await AuditLog.update({ details: { ...details, hasRecording: true, recordingType: type, integrityFailed: true, recoveredAt: new Date().toISOString() } }, { where: { id: auditLogId } });
+            }
+            logger.info(`Recovered unfinished recording`, { auditLogId, type, marked: Boolean(log) });
         } catch {}
     }
 };
@@ -245,6 +263,6 @@ const verifyRecordingIntegrity = async (id) => {
 module.exports = {
     RECORDINGS_DIR, ensureRecordingsDir, getRecordingPath,
     compressRecording, getRecordingInfo, deleteRecording,
-    getRetentionDays, isRecordingEnabled, cleanupOldRecordings, start, stop,
+    getRetentionDays, isRecordingEnabled, cleanupOldRecordings, compressUnfinishedRecordings, start, stop,
     verifyRecordingIntegrity, writeManifestAtomic,
 };

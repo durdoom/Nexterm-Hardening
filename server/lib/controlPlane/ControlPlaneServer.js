@@ -62,6 +62,7 @@ class ControlPlaneServer extends EventEmitter {
         this._sessionEngineMap = new Map();
         this._engineSessions = new Map(); // engineId -> Set(sessionId); survives socket-close race on engine death
         this._pingInterval = null;
+        this._staleReaperInterval = null;
         this._tlsContext = null;
         this._recordingMeta = new Map();
         this._trustFailures = new Map();
@@ -87,6 +88,10 @@ class ControlPlaneServer extends EventEmitter {
     }
 
     stop() {
+        if (this._staleReaperInterval) {
+            clearInterval(this._staleReaperInterval);
+            this._staleReaperInterval = null;
+        }
         if (this._pingInterval) {
             clearInterval(this._pingInterval);
             this._pingInterval = null;
@@ -551,6 +556,16 @@ class ControlPlaneServer extends EventEmitter {
         const dbEngineId = String(engineRecord.id);
         logger.system(`Engine connected: id=${dbEngineId} name=${engineRecord.name} version=${version} from ${remoteAddr}${socket._encrypted ? " (TLS)" : ""}`);
 
+        // R-5: a re-connecting engine replaces its previous registration.
+        // Destroy the stale socket first, otherwise it leaks (fd + buffer) and
+        // its eventual close handler finds a different socket for this engine
+        // id (no-op), leaving an orphaned half-open connection.
+        const previous = this._engines.get(dbEngineId);
+        if (previous && previous.socket !== socket) {
+            logger.warn(`Engine ${dbEngineId} reconnected, replacing stale connection from ${previous.remoteAddr}`);
+            this._engineIdBySocket.delete(previous.socket);
+            try { previous.socket.destroy(); } catch {}
+        }
         this._engineIdBySocket.set(socket, dbEngineId);
         this._engines.set(dbEngineId, {
             socket,
@@ -946,6 +961,21 @@ class ControlPlaneServer extends EventEmitter {
             const pingBuf = buildPing();
             for (const [, engine] of this._engines) {
                 this._sendFrame(engine.socket, pingBuf);
+            }
+        }, 15000);
+
+        // ORR-2: reap engines that stopped answering pings (TCP blackhole).
+        // A healthy engine answers every 15s ping; 45s (3 intervals) without a
+        // pong means the connection is half-dead: destroy the socket so the
+        // normal _handleDisconnect path cleans up its sessions.
+        const PONG_TIMEOUT_MS = 45000;
+        this._staleReaperInterval = setInterval(() => {
+            const now = Date.now();
+            for (const [engineId, engine] of this._engines) {
+                if (now - (engine.lastPong || 0) > PONG_TIMEOUT_MS) {
+                    logger.warn(`Engine ${engineId} stale (no pong for ${now - (engine.lastPong || 0)}ms), destroying connection`);
+                    engine.socket.destroy();
+                }
             }
         }, 15000);
     }

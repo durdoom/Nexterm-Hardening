@@ -98,6 +98,8 @@ static int run_engine(void) {
     while (!g_shutdown) {
         if (nexterm_cp_start(cp) == 0) {
             LOG_INFO("Connected to control plane");
+            /* R-5: reset backoff after a successful connection */
+            cp->reconnect_delay_ms = 5000;
 
             while (cp->running && !g_shutdown) {
                 sleep(1);
@@ -108,6 +110,13 @@ static int run_engine(void) {
         }
 
         if (!g_shutdown) {
+            /* R-5: exponential backoff capped at 60s to limit reconnect storms */
+            uint32_t capped = cp->reconnect_delay_ms;
+            if (capped < 60000) {
+                capped *= 2;
+                if (capped > 60000) capped = 60000;
+            }
+            cp->reconnect_delay_ms = capped;
             LOG_INFO("Reconnecting in %u ms...", cp->reconnect_delay_ms);
             struct timespec ts;
             ts.tv_sec = cp->reconnect_delay_ms / 1000;
