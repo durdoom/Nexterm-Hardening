@@ -889,7 +889,9 @@
         "messages": {
           "updated": "Audit settings updated successfully",
           "updateFailed": "Failed to update audit settings"
-        }
+        },
+        "watermarkLabel": "Session watermark",
+        "watermarkDescription": "Overlay the connecting user identity on active sessions"
       },
       "pendingInvitations": "Pending Invitations",
       "invitedBy": "Invited by: {{name}}",
@@ -1797,7 +1799,13 @@
         "revokeFailed": "Failed to revoke agent",
         "regenerateFailed": "Failed to regenerate code"
       },
-      "organization": "Organization"
+      "organization": "Organization",
+      "health": {
+        "online": "Online",
+        "degraded": "Degraded",
+        "offline": "Offline"
+      },
+      "lastSeenAge": "{{seconds}}s ago"
     }
   },
   "tunnel": {

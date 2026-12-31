@@ -31,6 +31,7 @@ const publicAgent = (a) => ({
     id: a.id, name: a.name, status: a.status, hostname: a.hostname, os: a.os,
     agentVersion: a.agentVersion, lastSeenAt: a.lastSeenAt, enrolledAt: a.enrolledAt,
     createdAt: a.createdAt, organizationId: a.organizationId,
+    ...(a.health ? { health: a.health, lastSeenAgeSeconds: a.lastSeenAgeSeconds } : {}),
     // boundEntryId intentionally NOT exposed: entry binding is not implemented (AG-1 §D).
 });
 
@@ -85,7 +86,9 @@ app.get("/", authenticate, rejectInvalidOrgId, requireOrgPermission(Permission.O
     if (!rejectBodyOrgId(req, res)) return;
     try {
         const agents = await listAgents(orgId);
-        res.json(agents.map(publicAgent));
+        const { evaluateAgent } = require("../utils/agentTelemetry");
+        const enriched = await Promise.all(agents.map((a) => evaluateAgent(a.get ? a.get({ plain: true }) : a, "list")));
+        res.json(enriched.map(publicAgent));
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
@@ -207,5 +210,26 @@ app.delete("/:id", authenticate, rejectInvalidOrgId, requireOrgPermission(Permis
     await deleteAgent(agent, t);
     return { success: true };
 }));
+
+app.get("/:id/telemetry", authenticate, requireOrgPermission(Permission.ORG_MANAGE, orgFromRequest), route({
+    summary: "Agent telemetry state history",
+}), async (req, res) => {
+    try {
+        const orgId = getOrgIdOr400(req, res);
+        if (!orgId) return;
+        const agent = await getAgentForOrganization(parseInt(req.params.id, 10), orgId);
+        if (!agent) return res.status(404).json({ success: false, message: "Agent not found" });
+        const AgentStateHistory = require("../models/AgentStateHistory");
+        const { evaluateAgent } = require("../utils/agentTelemetry");
+        const limit = Math.min(parseInt(req.query.limit, 10) || 50, 200);
+        const rows = await AgentStateHistory.findAll({
+            where: { agentId: agent.id }, order: [["createdAt", "DESC"], ["id", "DESC"]], limit,
+        });
+        const current = await evaluateAgent(agent.get ? agent.get({ plain: true }) : agent, "telemetry");
+        res.json({ current: { health: current.health, lastSeenAgeSeconds: current.lastSeenAgeSeconds }, history: rows });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
 
 module.exports = app;

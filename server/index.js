@@ -102,6 +102,7 @@ db.authenticate()
         logger.system(`Successfully connected to database ${process.env.DB_TYPE === "mysql" ? "server" : "file"}`);
 
         const migrationRunner = new MigrationRunner();
+    require("./utils/agentTelemetry").start(parseInt(process.env.AGENT_TELEMETRY_SWEEP_MS || "60000", 10));
         await migrationRunner.runMigrations();
 
         await ensureInternalProvider();
@@ -196,7 +197,7 @@ db.authenticate()
         }
     });
 
-process.on("SIGINT", async () => {
+const shutdown = async () => {
     logger.system("Shutting down server");
 
     monitoringService.stop();
@@ -213,4 +214,7 @@ process.on("SIGINT", async () => {
     await db.close();
 
     process.exit(0);
-});
+};
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

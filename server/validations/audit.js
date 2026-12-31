@@ -24,5 +24,6 @@ module.exports.updateOrganizationAuditSettingsValidation = Joi.object({
     enableScriptExecutionAudit: Joi.boolean().optional(),
     enableAgentOperationAudit: Joi.boolean().optional(),
     enableSessionRecording: Joi.boolean().optional(),
+    enableWatermark: Joi.boolean().optional(),
     recordingRetentionDays: Joi.number().integer().min(1).max(3650).optional(),
 }).min(1);

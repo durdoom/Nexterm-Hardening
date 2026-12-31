@@ -57,6 +57,13 @@ app.post("/:assistId/ws-ticket", async (req, res) => {
     }
 });
 
+// Requester cancels their own PENDING request (keeps /active revoke owner-only).
+app.delete("/:assistId", async (req, res) => {
+    const result = remoteAssist.cancelAssist({ assistId: req.params.assistId, requesterId: req.user.id });
+    if (result.code) return res.status(result.code).json({ message: result.message });
+    res.json(result);
+});
+
 // Owner revokes an ACTIVE assist — invalidates tickets and join rights immediately.
 app.post("/:assistId/revoke", async (req, res) => {
     let result;

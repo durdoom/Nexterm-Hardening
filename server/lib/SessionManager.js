@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const { v4: uuidv4 } = require("uuid");
 const logger = require("../utils/logger");
 const AuditLog = require("../models/AuditLog");
-const { isRecordingEnabled, getRecordingPath, compressRecording } = require("../utils/recordingService");
+const { isRecordingEnabled, getRecordingPath, compressRecording, writeManifestAtomic } = require("../utils/recordingService");
 const stateBroadcaster = require("./StateBroadcaster");
 const { TRUST_CLOSE_CODE, TRUST_CLOSE_REASON } = require("../utils/hostTrust");
 const { stripTerminalQueries, isTerminalReply } = require("../utils/terminalQueries");
@@ -50,6 +50,7 @@ module.exports.create = ({
     origin = null,
     apiKeyId = null,
     watchable = true,
+    watermark = false,
 }) => {
     const session = {
         sessionId, accountId, entryId, configuration, connectionReason,
@@ -58,6 +59,7 @@ module.exports.create = ({
         origin: origin || null,
         apiKeyId: apiKeyId || null,
         watchable: watchable !== false,
+        watermark: Boolean(watermark),
         isHibernated: false,
         createdAt: new Date(),
         lastActivity: new Date(),
@@ -245,12 +247,14 @@ module.exports.appendLog = (sessionId, data) => {
     session.recording?.stream?.write(JSON.stringify([(Date.now() - session.recording.startTime) / 1000, "o", data]) + "\n");
 };
 
-const markRecordingComplete = async (auditLogId, recordingType) => {
+const markRecordingComplete = async (auditLogId, recordingType, { manifestOk = true } = {}) => {
     if (!auditLogId) return;
     const log = await AuditLog.findByPk(auditLogId);
     if (!log) return;
     const details = log.details || {};
-    await AuditLog.update({ details: { ...details, hasRecording: true, recordingType } }, { where: { id: auditLogId } });
+    // R2: a recording without a valid integrity manifest is flagged instead of
+    // silently passing as clean (playback then reports verified:null).
+    await AuditLog.update({ details: { ...details, hasRecording: true, recordingType, integrityFailed: !manifestOk } }, { where: { id: auditLogId } });
 };
 
 const finalizeTerminalRecording = async (sessionId) => {
@@ -261,8 +265,20 @@ const finalizeTerminalRecording = async (sessionId) => {
     module.exports.get(sessionId).recording = null;
     stream.end();
     await new Promise(r => stream.on("finish", r));
+    // RE-1 G2/R2: integrity manifest - streamed sha256 of the RAW recording,
+    // written atomically (tmp + rename). A failed manifest must not silently
+    // degrade integrity control: the recording is still compressed for forensics,
+    // but marked integrityFailed instead of clean, and no manifest => playback
+    // reports verified:null (treated as unverified, not trusted).
+    let manifestOk = false;
+    try {
+        await writeManifestAtomic(auditLogId, "cast", path);
+        manifestOk = true;
+    } catch (e) {
+        logger.error("Failed to write recording integrity manifest", { auditLogId, error: e.message });
+    }
     await compressRecording(path, getRecordingPath(auditLogId, "cast", true));
-    await markRecordingComplete(auditLogId, "cast");
+    await markRecordingComplete(auditLogId, "cast", { manifestOk });
 };
 
 module.exports.getLogBuffer = (sessionId) => module.exports.get(sessionId)?.logBuffer || "";

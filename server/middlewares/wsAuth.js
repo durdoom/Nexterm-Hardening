@@ -172,7 +172,7 @@ const authenticateWebSocket = async (ws, query) => {
 }
 
 
-const authenticateTicket = async (ws, query, reqPath) => {
+const authenticateTicket = async (ws, query, reqPath, opts = {}) => {
     const { ticket } = query;
     if (!ticket) return null;
 
@@ -223,7 +223,10 @@ const authenticateTicket = async (ws, query, reqPath) => {
     }
 
     let entry = null;
-    if (!entryIdToCheck) return ws.close(4002, "You need to provide the entryId or sessionId"), null;
+    if (!entryIdToCheck) {
+        if (opts.allowNoEntry) return { session, user, entry: null, serverSession: null, assistScope: null };
+        return ws.close(4002, "You need to provide the entryId or sessionId"), null;
+    }
     if (entryIdToCheck) {
         entry = await Entry.findByPk(entryIdToCheck, { attributes: SHARED_ENTRY_ATTRIBUTES });
         if (!entry) return ws.close(4005, "Entry not found"), null;
@@ -297,6 +300,28 @@ module.exports = async (ws, req) => {
 
     await applyEffectiveEntryConfig(entry);
 
+    // RA-hardening W-1: assist ticket joins must carry the shared-session flags, otherwise
+    // term.js treats the viewer as a first-class owner (createWriteGuard -> () => true,
+    // addWebSocket kind "owner") and the read-only guarantee is bypassed.
+    if (baseAuth.assistScope) {
+        return {
+            entry,
+            integration,
+            identity,
+            user,
+            session,
+            serverSession,
+            isShared: true,
+            isAssistJoin: true,
+            shareWritable: false,
+            assistScope: baseAuth.assistScope,
+            containerId: containerId || "0",
+            connectionReason: connectionReason || null,
+            ipAddress: req.ip || req.socket?.remoteAddress || 'unknown',
+            userAgent: req.headers['user-agent'] || 'unknown',
+        };
+    }
+
     return {
         entry,
         integration,
@@ -312,4 +337,5 @@ module.exports = async (ws, req) => {
 };
 
 module.exports.authenticateWebSocket = authenticateWebSocket;
+module.exports.authenticateTicket = authenticateTicket;
 module.exports.authenticateToken = authenticateToken;
