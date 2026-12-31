@@ -556,6 +556,16 @@ class ControlPlaneServer extends EventEmitter {
         const dbEngineId = String(engineRecord.id);
         logger.system(`Engine connected: id=${dbEngineId} name=${engineRecord.name} version=${version} from ${remoteAddr}${socket._encrypted ? " (TLS)" : ""}`);
 
+        // R-5: a re-connecting engine replaces its previous registration.
+        // Destroy the stale socket first, otherwise it leaks (fd + buffer) and
+        // its eventual close handler finds a different socket for this engine
+        // id (no-op), leaving an orphaned half-open connection.
+        const previous = this._engines.get(dbEngineId);
+        if (previous && previous.socket !== socket) {
+            logger.warn(`Engine ${dbEngineId} reconnected, replacing stale connection from ${previous.remoteAddr}`);
+            this._engineIdBySocket.delete(previous.socket);
+            try { previous.socket.destroy(); } catch {}
+        }
         this._engineIdBySocket.set(socket, dbEngineId);
         this._engines.set(dbEngineId, {
             socket,

@@ -138,8 +138,22 @@ const compressUnfinishedRecordings = async () => {
             const head = buf.toString("latin1");
             const type = head.startsWith("{") ? "cast" : head === NXREC_MAGIC ? "nxrec" : null;
             if (!type) continue;
-            await compressRecording(rawPath, getRecordingPath(parseInt(file, 10), type, true));
-            logger.info(`Compressed unfinished recording`, { auditLogId: file, type });
+            const auditLogId = parseInt(file, 10);
+            const dest = getRecordingPath(auditLogId, type, true);
+            const compressed = await compressRecording(rawPath, dest);
+            if (!compressed) {
+                logger.warn("Failed to compress unfinished recording, will retry on next startup", { auditLogId, type });
+                continue;
+            }
+            // ORR-3: an interrupted recording (server crash before teardown) must be
+            // visible in playback but flagged as untrusted: mark hasRecording so
+            // retention applies, integrityFailed so playback reports verified:null.
+            const log = await AuditLog.findByPk(auditLogId);
+            if (log) {
+                const details = log.details || {};
+                await AuditLog.update({ details: { ...details, hasRecording: true, recordingType: type, integrityFailed: true, recoveredAt: new Date().toISOString() } }, { where: { id: auditLogId } });
+            }
+            logger.info(`Recovered unfinished recording`, { auditLogId, type, marked: Boolean(log) });
         } catch {}
     }
 };

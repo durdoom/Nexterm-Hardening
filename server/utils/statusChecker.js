@@ -135,17 +135,28 @@ const runStatusCheck = async () => {
 
         const allResults = [];
 
+        // R-4: isolate failures per batch. A thrown error (e.g. no engine
+        // connected, DB hiccup, one malformed entry) must not abort the whole
+        // cycle and block status updates for the remaining entries.
         if (serverEntries.length > 0) {
-            const batchResults = await checkServerStatusBatch(serverEntries, batchTimeout);
-            allResults.push(...batchResults);
+            try {
+                const batchResults = await checkServerStatusBatch(serverEntries, batchTimeout);
+                allResults.push(...batchResults);
+            } catch (error) {
+                logger.warn(`Server status batch failed, skipping server statuses this cycle`, { error: error.message });
+            }
         }
 
         if (pveEntries.length > 0) {
             const batchSize = currentSettings.batchSize || DEFAULT_BATCH_SIZE;
             for (let i = 0; i < pveEntries.length; i += batchSize) {
                 const batch = pveEntries.slice(i, i + batchSize);
-                const batchResults = await processBatch(batch, batchTimeout);
-                allResults.push(...batchResults);
+                try {
+                    const batchResults = await processBatch(batch, batchTimeout);
+                    allResults.push(...batchResults);
+                } catch (error) {
+                    logger.warn(`PVE status batch failed, skipping batch`, { batchIndex: i / batchSize, error: error.message });
+                }
             }
         }
 
