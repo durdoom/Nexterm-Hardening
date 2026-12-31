@@ -186,6 +186,12 @@ export const Agents = () => {
                                                 <Icon path={mdiCircle} className="status-dot" />
                                                 {t(statusKey(agent.status))}
                                             </span>
+                                            {agent.health && agent.status === "enrolled" && (
+                                                <span className={`engine-status health-${agent.health}`}>
+                                                    <Icon path={mdiCircle} className="status-dot" />
+                                                    {t(`settings.agents.health.${agent.health}`)}{agent.health !== "online" && agent.lastSeenAgeSeconds != null ? ` · ${t("settings.agents.lastSeenAge", { seconds: agent.lastSeenAgeSeconds })}` : ""}
+                                                </span>
+                                            )}
                                         </div>
                                         <div className="engine-meta">
                                             {agent.hostname && (

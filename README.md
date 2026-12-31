@@ -5,11 +5,17 @@
 [![MIT License][license-shield]][license-url]
 [![Release][release-shield]][release-url]
 
-> **Unofficial community fork:** This repository is an independent fork of [gnmyt/Nexterm](https://github.com/gnmyt/Nexterm), focused on security review, hardening work, and upstream contributions. It is not an official Nexterm release and is not endorsed by the upstream maintainers.
+> **Enterprise fork:** This repository is an independent, enterprise-oriented fork of [gnmyt/Nexterm](https://github.com/gnmyt/Nexterm). It is not an official Nexterm release and is not endorsed by the upstream maintainers.
 >
-> The current repository baseline is inherited from upstream. The `Nexterm-Hardening` name describes the project's goal; it does not mean that the code has already been hardened, independently verified, or approved for production use.
+> Beyond the upstream baseline it adds a set of enterprise governance and resilience features developed in dedicated integration cycles (each with its own acceptance tests):
 >
-> See the [public security assessment summary](docs/security/SECURITY_ASSESSMENT_SUMMARY.md), [hardening roadmap](docs/security/SECURITY_HARDENING_ROADMAP.md), and [security policy](SECURITY.md). Actionable finding details are withheld from public documentation while responsible disclosure and validation are pending.
+> - **Organizations & org-scoped RBAC** — role-based access control scoped per organization, admin session control
+> - **Session recording** — asciicast recording of terminal sessions with integrity verification (SHA-256), crash recovery (`integrityFailed` flag) and **watermarking** (WM-1)
+> - **Remote Assist** — consent-governed assisted sessions with expiry, revocation and full audit trail
+> - **Agent telemetry** (ATE-1) — per-agent operational telemetry exposed to administrators
+> - **Control-plane resilience** — engine keepalive/stale detection (ORR-2), recording crash recovery (ORR-3), statusChecker isolation (R-4), engine reconnect with capped backoff (R-5), graceful shutdown & stale-session reaping (WM-1/OR&R)
+>
+> Security work is tracked publicly in the [security assessment summary](docs/security/SECURITY_ASSESSMENT_SUMMARY.md), the [hardening roadmap](docs/security/SECURITY_HARDENING_ROADMAP.md), and the [findings register](docs/security/FINDINGS_REGISTER.md); see also the [security policy](SECURITY.md). Actionable finding details are withheld from public documentation while responsible disclosure and validation are pending.
 
 
 <br />
@@ -88,8 +94,8 @@ Install FlatBuffers:
 #### Clone the repository
 
 ```sh
-git clone https://github.com/gnmyt/Nexterm.git
-cd Nexterm
+git clone https://github.com/durdoom/Nexterm-Enterprise.git
+cd Nexterm-Enterprise
 ```
 
 #### Configure environment
@@ -173,6 +179,14 @@ The server listens on port 6989 by default. You can modify this behavior using e
 -   Docker container isolation
 -   Oauth 2.0 OpenID Connect SSO
 
+### Enterprise additions
+
+-   Organization-scoped RBAC and admin session control (ASC)
+-   Tamper-evident session recording with integrity verification and crash recovery
+-   Session watermarking to deter unauthorized screen capture
+-   Consent-governed Remote Assist with full audit trail
+-   Agent telemetry and control-plane failover (engine keepalive, capped-backoff reconnect, stale session reaping)
+
 ## 🤝 Contributing
 
 Contributions are welcome! Please feel free to:
@@ -187,8 +201,8 @@ Contributions are welcome! Please feel free to:
 
 -   [Documentation](https://docs.nexterm.dev)
 -   [Discord](https://dc.gnmyt.dev)
--   [Report a bug](https://github.com/gnmyt/Nexterm/issues)
--   [Request a feature](https://github.com/gnmyt/Nexterm/issues)
+-   [Report a bug](https://github.com/durdoom/Nexterm-Enterprise/issues)
+-   [Request a feature](https://github.com/durdoom/Nexterm-Enterprise/issues)
 
 ## 💜 Powered by
 
@@ -212,15 +226,15 @@ Contributions are welcome! Please feel free to:
 
 Distributed under the MIT license. See `LICENSE` for more information.
 
-[contributors-shield]: https://img.shields.io/github/contributors/gnmyt/Nexterm.svg?style=for-the-badge
-[contributors-url]: https://github.com/gnmyt/Nexterm/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/gnmyt/Nexterm.svg?style=for-the-badge
-[forks-url]: https://github.com/gnmyt/Nexterm/network/members
-[stars-shield]: https://img.shields.io/github/stars/gnmyt/Nexterm.svg?style=for-the-badge
-[stars-url]: https://github.com/gnmyt/Nexterm/stargazers
-[issues-shield]: https://img.shields.io/github/issues/gnmyt/Nexterm.svg?style=for-the-badge
-[issues-url]: https://github.com/gnmyt/Nexterm/issues
-[license-shield]: https://img.shields.io/github/license/gnmyt/Nexterm.svg?style=for-the-badge
-[license-url]: https://github.com/gnmyt/Nexterm/blob/master/LICENSE
-[release-shield]: https://img.shields.io/github/v/release/gnmyt/Nexterm.svg?style=for-the-badge
-[release-url]: https://github.com/gnmyt/Nexterm/releases/latest
+[contributors-shield]: https://img.shields.io/github/contributors/durdoom/Nexterm-Enterprise.svg?style=for-the-badge
+[contributors-url]: https://github.com/durdoom/Nexterm-Enterprise/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/durdoom/Nexterm-Enterprise.svg?style=for-the-badge
+[forks-url]: https://github.com/durdoom/Nexterm-Enterprise/network/members
+[stars-shield]: https://img.shields.io/github/stars/durdoom/Nexterm-Enterprise.svg?style=for-the-badge
+[stars-url]: https://github.com/durdoom/Nexterm-Enterprise/stargazers
+[issues-shield]: https://img.shields.io/github/issues/durdoom/Nexterm-Enterprise.svg?style=for-the-badge
+[issues-url]: https://github.com/durdoom/Nexterm-Enterprise/issues
+[license-shield]: https://img.shields.io/github/license/durdoom/Nexterm-Enterprise.svg?style=for-the-badge
+[license-url]: https://github.com/durdoom/Nexterm-Enterprise/blob/main/LICENSE
+[release-shield]: https://img.shields.io/github/v/release/durdoom/Nexterm-Enterprise.svg?style=for-the-badge
+[release-url]: https://github.com/durdoom/Nexterm-Enterprise/releases/latest
