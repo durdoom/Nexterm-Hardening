@@ -2,7 +2,10 @@ const winston = require('winston');
 const path = require('path');
 const fs = require('fs');
 
-const LOG_DIR = path.join(process.cwd(), 'data', 'logs');
+// P7 FIX: log dir is repo-root relative (not cwd-dependent); override: LOG_DIR.
+const LOG_DIR = process.env.LOG_DIR
+    ? path.resolve(process.env.LOG_DIR)
+    : path.resolve(__dirname, '../../data/logs');
 const LOG_LEVEL = process.env.LOG_LEVEL || 'system';
 
 if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR, { recursive: true });
