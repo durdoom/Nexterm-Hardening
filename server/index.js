@@ -111,16 +111,17 @@ db.authenticate()
     .catch(async (err) => {
         logger.error("Could not connect to database", { error: err.message });
         // P7 FIX: diagnose a corrupted SQLite database instead of a bare failure.
+        // Uses the bundled SQLite driver (sequelize) - no external sqlite3 CLI dependency.
         if ((!process.env.DB_TYPE || process.env.DB_TYPE === "sqlite") && fs.existsSync(dbPathForDiagnostics())) {
             try {
-                const { execFileSync } = require("node:child_process");
-                const out = execFileSync("sqlite3", [dbPathForDiagnostics(), "PRAGMA integrity_check;"], { encoding: "utf8", timeout: 15000 }).trim();
-                logger.error("SQLite integrity_check result", { result: out });
-                if (out !== "ok") {
+                const [rows] = await db.query("PRAGMA integrity_check");
+                const out = Array.isArray(rows) ? (rows[0] && (rows[0].integrity_check || rows[0][Object.keys(rows[0])[0]])) : rows;
+                logger.error("SQLite integrity_check result", { result: String(out) });
+                if (String(out) !== "ok") {
                     logger.error("Database appears CORRUPT (" + out + "). Restore from backup; see Backup & Restore Guide.");
                 }
             } catch (e) {
-                logger.error("integrity_check could not run (is sqlite3 installed?)", { error: e.message });
+                logger.error("integrity_check failed", { error: e.message });
             }
         }
         process.exit(111);
