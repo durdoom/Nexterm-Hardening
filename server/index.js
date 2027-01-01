@@ -1,6 +1,10 @@
 const { loadSecrets } = require("./utils/secrets");
 loadSecrets();
 
+// P7 FIX: load .env BEFORE any module that reads env at require-time
+// (database.js, logger.js, ControlPlaneServer constructor).
+require("dotenv").config({ quiet: true });
+
 const express = require("express");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -74,15 +78,23 @@ app.ws("/api/ws/tunnel", require("./routes/tunnel"));
 app.ws("/api/ws/state", require("./routes/state"));
 
 if (process.env.NODE_ENV === "production") {
-    const client = require("./middlewares/staticFiles")(path.join(__dirname, "../dist"));
+    // P7 FIX: single frontend artifact contract. The client build MUST exist at
+    // <repo>/dist (vite outDir ../dist). Fail loudly if missing.
+    const CLIENT_DIST_DIR = path.resolve(__dirname, "../dist");
+    if (!fs.existsSync(path.join(CLIENT_DIST_DIR, "index.html"))) {
+        throw new Error(
+            "[config] Frontend build not found: " + CLIENT_DIST_DIR + "/index.html. " +
+            "Run: cd client && yarn install && yarn build (output goes to ../dist)."
+        );
+    }
+    const client = require("./middlewares/staticFiles")(CLIENT_DIST_DIR);
     app.use(client);
-    app.use(express.static(path.join(__dirname, "../dist"), { index: false }));
+    app.use(express.static(CLIENT_DIST_DIR, { index: false }));
 
     app.get("*name", client.index, (req, res) =>
-        res.sendFile(path.join(__dirname, "../dist", "index.html"))
+        res.sendFile(path.join(CLIENT_DIST_DIR, "index.html"))
     );
 } else {
-    require("dotenv").config({ quiet: true });
     app.get("*name", (req, res) =>
         res.status(500).sendFile(path.join(__dirname, "templates", "env.html"))
     );
@@ -93,9 +105,25 @@ if (!process.env.ENCRYPTION_KEY) throw new Error("ENCRYPTION_KEY not found. Set 
 logger.system(`Starting Nexterm version ${packageJson.version} in ${process.env.NODE_ENV || 'development'} mode`);
 logger.system(`Running on Node.js ${process.version}`);
 
+const dbPathForDiagnostics = () => process.env.DB_STORAGE_PATH || path.resolve(__dirname, "../data/nexterm.db");
+
 db.authenticate()
-    .catch((err) => {
+    .catch(async (err) => {
         logger.error("Could not connect to database", { error: err.message });
+        // P7 FIX: diagnose a corrupted SQLite database instead of a bare failure.
+        // Uses the bundled SQLite driver (sequelize) - no external sqlite3 CLI dependency.
+        if ((!process.env.DB_TYPE || process.env.DB_TYPE === "sqlite") && fs.existsSync(dbPathForDiagnostics())) {
+            try {
+                const [rows] = await db.query("PRAGMA integrity_check");
+                const out = Array.isArray(rows) ? (rows[0] && (rows[0].integrity_check || rows[0][Object.keys(rows[0])[0]])) : rows;
+                logger.error("SQLite integrity_check result", { result: String(out) });
+                if (String(out) !== "ok") {
+                    logger.error("Database appears CORRUPT (" + out + "). Restore from backup; see Backup & Restore Guide.");
+                }
+            } catch (e) {
+                logger.error("integrity_check failed", { error: e.message });
+            }
+        }
         process.exit(111);
     })
     .then(async () => {

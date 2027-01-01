@@ -11,6 +11,9 @@ const start = startChunk();
 export default defineConfig({
     plugins: [react(), mdiIconSet(), start, inlinePublicStyles(), precompress()],
     build: {
+        // P7 FIX: single frontend artifact contract - server serves <repo>/dist.
+        outDir: "../dist",
+        emptyOutDir: true,
         rolldownOptions: {
             output: {
                 codeSplitting: {

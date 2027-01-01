@@ -1,7 +1,37 @@
 const {Sequelize} = require('sequelize');
 const logger = require('./logger');
 
-const STORAGE_PATH = `data/nexterm.db`;
+// P7 FIX: DB path is resolved relative to the repo root (server/..), not the
+// process cwd, so the server starts from any working directory.
+// Override: DB_STORAGE_PATH. Defaults documented in docs/CONFIG.md.
+const path = require("node:path");
+const fs = require("node:fs");
+const STORAGE_PATH = process.env.DB_STORAGE_PATH
+    ? path.resolve(process.env.DB_STORAGE_PATH)
+    : path.resolve(__dirname, "../../data/nexterm.db");
+
+// P7 FIX: production startup safety. In production a missing DB file must NOT
+// be silently autocreated; a wrong path must fail loudly. Dev/test keep the
+// convenient autocreate.
+const isProduction = (process.env.NODE_ENV || "").toLowerCase() === "production";
+// Explicit operator escape hatch for first-time production install.
+const bootstrapAllowed = process.env.BOOTSTRAP_ALLOW_CREATE === "1";
+if (isProduction && !bootstrapAllowed && (!process.env.DB_TYPE || process.env.DB_TYPE === "sqlite")) {
+    const dir = path.dirname(STORAGE_PATH);
+    if (!fs.existsSync(dir)) {
+        throw new Error(
+            "[config] Database directory does not exist: " + dir + ". " +
+            "Refusing to start in production. Set DB_STORAGE_PATH or create the directory."
+        );
+    }
+    if (!fs.existsSync(STORAGE_PATH)) {
+        throw new Error(
+            "[config] Database file not found: " + STORAGE_PATH + ". " +
+            "In production mode Nexterm never creates a new database automatically. " +
+            "Run a fresh install in development mode or set BOOTSTRAP_ALLOW_CREATE=1 explicitly."
+        );
+    }
+}
 
 Sequelize.DATE.prototype._stringify = function(date) {
     return (date instanceof Date ? date : new Date(date)).toISOString();

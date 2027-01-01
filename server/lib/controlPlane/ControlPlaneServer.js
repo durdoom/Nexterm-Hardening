@@ -51,6 +51,14 @@ const STREAM_RECORDING_TYPE = "nxrec";
 class ControlPlaneServer extends EventEmitter {
     constructor() {
         super();
+        // P7 FIX: invalid configuration must fail with a clear message, not silently fall back.
+        const cpPortRaw = process.env.CONTROL_PLANE_PORT;
+        if (cpPortRaw !== undefined && (!/^\d+$/.test(cpPortRaw) || Number(cpPortRaw) < 1 || Number(cpPortRaw) > 65535)) {
+            throw new Error(
+                "[config] Invalid CONTROL_PLANE_PORT: '" + cpPortRaw +
+                "'. Must be an integer in [1, 65535]. Default (unset): 7800."
+            );
+        }
         this.port = Number.parseInt(process.env.CONTROL_PLANE_PORT, 10) || 7800;
         this.host = process.env.CONTROL_PLANE_HOST || "127.0.0.1";
         this.requireTls = process.env.CONTROL_PLANE_REQUIRE_TLS === "true";
