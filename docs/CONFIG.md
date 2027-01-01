@@ -7,7 +7,7 @@ All configuration is read from environment variables after `.env` is loaded
 
 | Variable | Default | Description |
 |---|---|---|
-| `SERVER_PORT` | `3000` | Main HTTP/WebSocket port. |
+| `SERVER_PORT` | `6989` | Main HTTP/WebSocket port. |
 | `CONTROL_PLANE_PORT` | `7800` | Control-plane TLS listener (localhost). Must be integer in [1,65535]; invalid values fail startup with a clear error. |
 | `DB_TYPE` | `sqlite` | `sqlite` or `mysql`. Unsupported values fail startup. |
 | `DB_STORAGE_PATH` | `<repo>/data/nexterm.db` | SQLite file path. Resolved from repo root, NOT process cwd. |
