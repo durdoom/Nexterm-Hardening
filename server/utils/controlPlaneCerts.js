@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const selfsigned = require("selfsigned");
 const logger = require("./logger");
 
-const CERTS_DIR = path.join(__dirname, "../../data/certs");
+const { CERTS_DIR } = require("./paths");
 const CP_CERT_PATH = path.join(CERTS_DIR, "cp-cert.pem");
 const CP_KEY_PATH = path.join(CERTS_DIR, "cp-key.pem");
 

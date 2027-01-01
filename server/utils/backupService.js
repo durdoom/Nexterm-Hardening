@@ -23,12 +23,7 @@ const verifyBackupBuffer = (buffer, signatureHex) => {
     return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
 };
 
-const DATA_DIR = path.join(__dirname, "../../data");
-const DB_PATH = path.join(DATA_DIR, "nexterm.db");
-const RECORDINGS_DIR = path.join(DATA_DIR, "recordings");
-const LOGS_DIR = path.join(DATA_DIR, "logs");
-const AVATARS_DIR = path.join(DATA_DIR, "avatars");
-const TEMP_DIR = path.join(DATA_DIR, ".backup-temp");
+const { DATA_DIR, DB_PATH, RECORDINGS_DIR, LOGS_DIR, AVATARS_DIR, TEMP_DIR } = require("./paths");
 
 const BACKUP_NAME_RE = /^backup-[\w.-]+\.tar\.gz$/;
 const assertValidBackupName = (backupName) => {

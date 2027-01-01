@@ -7,7 +7,7 @@ const AuditLog = require("../models/AuditLog");
 const Organization = require("../models/Organization");
 const logger = require("./logger");
 
-const RECORDINGS_DIR = path.join(__dirname, "../../data/recordings");
+const { RECORDINGS_DIR } = require("./paths");
 const DEFAULT_RETENTION_DAYS = 90;
 const CONNECT_ACTIONS = ["entry.ssh_connect", "entry.rdp_connect", "entry.vnc_connect", "entry.rustdesk_connect", "entry.pve_connect"];
 

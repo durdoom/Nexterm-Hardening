@@ -2,10 +2,12 @@ const { Router } = require("express");
 const Joi = require("joi");
 const { route } = require("../utils/route");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const { execFileSync } = require("child_process");
 const { authenticateDownload } = require("../middlewares/auth");
 
-const DATA_DIR = path.join(__dirname, "../../data");
+const { DATA_DIR, DB_PATH } = require("../utils/paths");
 
 const app = Router();
 
@@ -24,9 +26,23 @@ app.get("/database", authenticateDownload, route({
         ticket: Joi.string().description("One-time ticket"),
     }),
 }), (req, res) => {
-    const dbPath = path.join(DATA_DIR, "nexterm.db");
+    const dbPath = DB_PATH;
     if (!fs.existsSync(dbPath)) return res.status(404).json({ message: "Database not found" });
-    streamFile(res, dbPath, `nexterm-${Date.now()}.db`);
+    // Consistent snapshot: read a sqlite .backup of the live DB into a buffer
+    // instead of streaming the raw file, so WAL content is included, a torn
+    // copy is impossible, and the snapshot is byte-stable for SHA-256 checks.
+    const tmpSnapshot = path.join(os.tmpdir(), `nexterm-export-${process.pid}-${Date.now()}.db`);
+    let buffer;
+    try {
+        execFileSync("sqlite3", [dbPath, `.backup '${tmpSnapshot}'`], { stdio: "ignore" });
+        buffer = fs.readFileSync(tmpSnapshot);
+    } finally {
+        try { fs.unlinkSync(tmpSnapshot); } catch {}
+    }
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Length", buffer.length);
+    res.setHeader("Content-Disposition", `attachment; filename="nexterm-${Date.now()}.db"`);
+    res.end(buffer);
 });
 
 app.get("/:type/:filename", authenticateDownload, route({

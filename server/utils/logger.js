@@ -3,9 +3,7 @@ const path = require('path');
 const fs = require('fs');
 
 // P7 FIX: log dir is repo-root relative (not cwd-dependent); override: LOG_DIR.
-const LOG_DIR = process.env.LOG_DIR
-    ? path.resolve(process.env.LOG_DIR)
-    : path.resolve(__dirname, '../../data/logs');
+const { LOGS_DIR: LOG_DIR } = require('./paths');
 const LOG_LEVEL = process.env.LOG_LEVEL || 'system';
 
 if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR, { recursive: true });

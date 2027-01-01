@@ -6,9 +6,7 @@ const logger = require('./logger');
 // Override: DB_STORAGE_PATH. Defaults documented in docs/CONFIG.md.
 const path = require("node:path");
 const fs = require("node:fs");
-const STORAGE_PATH = process.env.DB_STORAGE_PATH
-    ? path.resolve(process.env.DB_STORAGE_PATH)
-    : path.resolve(__dirname, "../../data/nexterm.db");
+const { DB_PATH: STORAGE_PATH } = require("./paths");
 
 // P7 FIX: production startup safety. In production a missing DB file must NOT
 // be silently autocreated; a wrong path must fail loudly. Dev/test keep the

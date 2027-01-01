@@ -9,7 +9,7 @@ const {
     getStorageStats, createBackup, listBackups, restoreBackup,
 } = require("../controllers/backup");
 
-const DATA_DIR = path.join(__dirname, "../../data");
+const { DATA_DIR } = require("../utils/paths");
 const VALID_TYPES = ["recordings", "logs"];
 
 const app = Router();

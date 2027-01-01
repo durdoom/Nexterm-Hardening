@@ -3,7 +3,7 @@ const path = require("path");
 const crypto = require("crypto");
 const logger = require("./logger");
 
-const AVATARS_DIR = path.join(__dirname, "../../data/avatars");
+const { AVATARS_DIR } = require("./paths");
 
 module.exports.AVATARS_DIR = AVATARS_DIR;
 module.exports.MAX_AVATAR_UPLOAD_SIZE = 1024 * 1024;
